@@ -8,6 +8,7 @@ import android.os.Handler
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.ExperimentalApi
@@ -50,7 +51,6 @@ import io.github.peerless2012.ass.media.type.AssRenderType
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import timber.log.Timber
-import java.lang.reflect.Constructor
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -91,7 +91,6 @@ class PlayerFactory
                         val extensions = prefs.overrides.mediaExtensionsEnabled
                         val useLibAss =
                             prefs.overrides.assPlaybackMode == AssPlaybackMode.ASS_LIBASS
-                        val decodeAv1 = prefs.overrides.decodeAv1
                         val preferDolbyVision =
                             appPreferences.experimentalPreferences
                                 .get { preferDolbyVisionOverHdr10Plus } ?: false
@@ -123,7 +122,6 @@ class PlayerFactory
                         var renderersFactory: RenderersFactory =
                             WholphinRenderersFactory(
                                 context,
-                                decodeAv1,
                                 preferDolbyVision,
                                 convertDolbyVisionProfile7,
                             ).setEnableDecoderFallback(true)
@@ -206,7 +204,7 @@ class PlayerFactory
                 }
             val extractorsFactory = createExtractorsFactory()
             val renderersFactory: RenderersFactory =
-                WholphinRenderersFactory(context, false)
+                WholphinRenderersFactory(context)
                     .setEnableDecoderFallback(true)
                     .setExtensionRendererMode(rendererMode)
             val mediaSourceFactory =
@@ -303,7 +301,6 @@ data class PlayerCreation(
 // Code is adapted from https://github.com/androidx/media/blob/release/libraries/exoplayer/src/main/java/androidx/media3/exoplayer/DefaultRenderersFactory.java#L436
 class WholphinRenderersFactory(
     context: Context,
-    private val av1Enabled: Boolean,
     private val preferDolbyVisionOverHdr10Plus: Boolean = false,
     private val convertDolbyVisionProfile7: Boolean = false,
 ) : DefaultRenderersFactory(context) {
@@ -335,7 +332,10 @@ class WholphinRenderersFactory(
             MediaCodecVideoRenderer
                 .Builder(context)
                 .setCodecAdapterFactory(videoCodecAdapterFactory)
-                .setMediaCodecSelector(mediaCodecSelector)
+                .setMediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                    val codecs = mediaCodecSelector.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+                    if (mimeType == MimeTypes.VIDEO_AV1) codecs.filterNot { it.softwareOnly } else codecs
+                }
                 .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
                 .setEnableDecoderFallback(enableDecoderFallback)
                 .setEventHandler(eventHandler)
@@ -350,38 +350,5 @@ class WholphinRenderersFactory(
                 )
         }
         out.add(videoRendererBuilder.build())
-
-        if (extensionRendererMode == EXTENSION_RENDERER_MODE_OFF) {
-            return
-        }
-        var extensionRendererIndex = out.size
-        if (extensionRendererMode == EXTENSION_RENDERER_MODE_PREFER) {
-            extensionRendererIndex--
-        }
-
-        if (av1Enabled) {
-            try {
-                val clazz = Class.forName("androidx.media3.decoder.av1.Libdav1dVideoRenderer")
-                val constructor: Constructor<*> =
-                    clazz.getConstructor(
-                        Long::class.javaPrimitiveType,
-                        Handler::class.java,
-                        VideoRendererEventListener::class.java,
-                        Int::class.javaPrimitiveType,
-                    )
-                val renderer =
-                    constructor.newInstance(
-                        allowedVideoJoiningTimeMs,
-                        eventHandler,
-                        eventListener,
-                        MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
-                    ) as Renderer
-                out.add(extensionRendererIndex++, renderer)
-                Timber.i("Loaded Libdav1dVideoRenderer.")
-            } catch (e: Exception) {
-                // The extension is present, but instantiation failed.
-                throw java.lang.IllegalStateException("Error instantiating AV1 extension", e)
-            }
-        }
     }
 }

@@ -534,18 +534,6 @@ sealed interface AppPreference<Pref, T> {
                 valueToIndex = { if (it != HdrOverrideMode.UNRECOGNIZED) it.number else 0 },
             )
 
-        val DecodeAv1 =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.software_decoding_av1,
-                defaultValue = true,
-                getter = { it.playbackPreferences.overrides.decodeAv1 },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackOverrides { decodeAv1 = value }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
-            )
-
         val CinemaMode =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.cinema_mode,
@@ -731,20 +719,6 @@ sealed interface AppPreference<Pref, T> {
                 destination = Destination.Settings(PreferenceScreenOption.SKIP_SEGMENTS),
             )
 
-        val DpadSeekModePref =
-            AppChoicePreference<AppPreferences, DpadSeekMode>(
-                title = R.string.d_pad_seek_mode_title,
-                defaultValue = DpadSeekMode.SEEKBAR_MINIMAL,
-                getter = { it.playbackPreferences.dpadSeekMode },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackPreferences { dpadSeekMode = value }
-                },
-                displayValues = R.array.dpad_seek_mode_options,
-                indexToValue = { DpadSeekMode.forNumber(it) },
-                valueToIndex = { if (it != DpadSeekMode.UNRECOGNIZED) it.number else 0 },
-                subtitles = R.array.dpad_seek_mode_summaries,
-            )
-
         val GlobalContentScale =
             AppChoicePreference<AppPreferences, PrefContentScale>(
                 title = R.string.global_content_scale,
@@ -907,23 +881,7 @@ sealed interface AppPreference<Pref, T> {
                 getter = { it.playbackPreferences.refreshRateSwitching },
                 setter = { prefs, value ->
                     prefs.updatePlaybackPreferences {
-                        if (!value) resolutionSwitching = false
                         refreshRateSwitching = value
-                    }
-                },
-                summaryOn = R.string.automatic,
-                summaryOff = R.string.disabled,
-            )
-
-        val ResolutionSwitching =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.resolution_switching,
-                defaultValue = false,
-                getter = { it.playbackPreferences.resolutionSwitching },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackPreferences {
-                        if (value) refreshRateSwitching = true
-                        resolutionSwitching = value
                     }
                 },
                 summaryOn = R.string.automatic,
@@ -1234,7 +1192,6 @@ private val ExoPlayerSettings =
         AppPreference.Ac3Supported,
         AppPreference.AssSubtitleMode,
         AppPreference.DirectPlayPgs,
-        AppPreference.DecodeAv1,
         AppPreference.HdrFormatSettings,
     )
 
@@ -1322,12 +1279,10 @@ val advancedPreferences =
                         AppPreference.CinemaMode,
                         AppPreference.GlobalContentScale,
                         AppPreference.SkipSegments,
-                        AppPreference.DpadSeekModePref,
                         AppPreference.MaxResolutionPref,
                         AppPreference.MaxBitrate,
                         AppPreference.TranscodeInterlacedSd,
                         AppPreference.RefreshRateSwitching,
-                        AppPreference.ResolutionSwitching,
                         AppPreference.PlaybackDebugInfo,
                     ),
             ),

@@ -65,7 +65,7 @@ class DeviceProfileService
                                 downMixAudio = newConfig.overrides.downmixStereo,
                                 assDirectPlay = newConfig.overrides.assPlaybackMode != AssPlaybackMode.ASS_TRANSCODE,
                                 pgsDirectPlay = newConfig.overrides.directPlayPgs,
-                                decodeAv1 = prefs.overrides.decodeAv1,
+                                decodeAv1 = false,
                                 preferAc3ForSurround = appPrefs.experimentalPreferences.enabled { preferAc3Surround },
                                 forceEnabledHdr =
                                     buildSet {

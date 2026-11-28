@@ -37,43 +37,42 @@ class RefreshRateService
         suspend fun changeRefreshRate(
             stream: MediaStream,
             switchRefreshRate: Boolean,
-            switchResolution: Boolean,
         ) = withContext(WholphinDispatchers.IO) {
-            if (!switchRefreshRate && !switchResolution) {
-                Timber.v("Not switching either refresh rate nor resolution")
+            if (!switchRefreshRate) {
+                Timber.v("Refresh rate switching is disabled")
                 return@withContext
             }
             val displayManager =
                 MainActivity.instance.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             val display = displayManager.getDisplay(Display.DEFAULT_DISPLAY)
+            val currentDisplayMode = display.mode
             val displayModes =
                 display.supportedModes
                     .orEmpty()
+                    .filter {
+                        it.physicalWidth == currentDisplayMode.physicalWidth &&
+                            it.physicalHeight == currentDisplayMode.physicalHeight
+                    }
                     .map { DisplayMode(it) }
                     .sortedWith(
                         compareByDescending<DisplayMode>({ it.physicalWidth * it.physicalHeight })
                             .thenBy { it.refreshRateRounded },
                     )
 
-            val currentDisplayMode = display.mode
             require(stream.type == MediaStreamType.VIDEO) { "Stream is not video" }
-            val width = stream.width
-            val height = stream.height
-            val frameRate =
-                if (switchRefreshRate) stream.realFrameRate else currentDisplayMode.refreshRate
-            if (width == null || height == null || frameRate == null) {
-                Timber.w("Video stream missing required info: width=%s, height=%s, frameRate=%s", width, height, frameRate)
+            val frameRate = stream.realFrameRate
+            if (frameRate == null || frameRate <= 0f || !frameRate.isFinite()) {
+                Timber.w("Video stream missing a valid frame rate: %s", frameRate)
                 return@withContext
             }
-            Timber.d("Getting refresh rate for: width=%s, height=%s, frameRate=%s", width, height, frameRate)
             val targetMode =
                 findDisplayMode(
                     displayModes = displayModes,
-                    streamWidth = width,
-                    streamHeight = height,
+                    streamWidth = currentDisplayMode.physicalWidth,
+                    streamHeight = currentDisplayMode.physicalHeight,
                     targetFrameRate = frameRate,
                     refreshRateSwitch = switchRefreshRate,
-                    resolutionSwitch = switchResolution,
+                    resolutionSwitch = false,
                 )
             Timber.i("Found display mode: %s, current=%s", targetMode, currentDisplayMode)
             if (targetMode != null && targetMode.modeId != currentDisplayMode.modeId) {

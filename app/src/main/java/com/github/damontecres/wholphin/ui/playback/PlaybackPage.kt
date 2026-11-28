@@ -41,11 +41,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
@@ -85,7 +83,6 @@ import com.github.damontecres.wholphin.ui.playback.overlay.DpadSeekOverlay
 import com.github.damontecres.wholphin.ui.playback.overlay.PauseIndicator
 import com.github.damontecres.wholphin.ui.playback.overlay.PlaybackAction
 import com.github.damontecres.wholphin.ui.playback.overlay.PlaybackOverlay
-import com.github.damontecres.wholphin.ui.playback.overlay.SkipIndicator
 import com.github.damontecres.wholphin.ui.playback.overlay.SkipSegmentButton
 import com.github.damontecres.wholphin.ui.playback.overlay.rememberSeekBarState
 import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings.applyTo
@@ -250,10 +247,10 @@ fun PlaybackPageContent(
                 },
                 onPlaybackDialogTypeClick = { playbackDialog = it },
                 isDpadSeekVisible = {
-                    prefs.dpadSeekMode == DpadSeekMode.SEEKBAR_TRICKPLAY && skipIndicatorDuration != 0L
+                    skipIndicatorDuration != 0L
                 },
                 onDpadSeek = onDpadSeek,
-                dpadSeekMode = prefs.dpadSeekMode,
+                dpadSeekMode = DpadSeekMode.SEEKBAR_TRICKPLAY,
                 onSeekToNext = viewModel::playNextUp,
                 onPSeekToPrevious = viewModel::playPrevious,
             )
@@ -372,8 +369,7 @@ fun PlaybackPageContent(
             AnimatedVisibility(
                 visible =
                     !controllerViewState.controlsVisible &&
-                        skipIndicatorDuration != 0L &&
-                        prefs.dpadSeekMode == DpadSeekMode.SEEKBAR_TRICKPLAY,
+                        skipIndicatorDuration != 0L,
                 enter = fadeIn() + slideInVertically { it / 2 },
                 exit = fadeOut() + slideOutVertically { it },
                 modifier =
@@ -397,44 +393,6 @@ fun PlaybackPageContent(
                 LaunchedEffect(skipIndicatorDuration) {
                     delay(1.5.seconds)
                     skipIndicatorDuration = 0L
-                }
-            }
-
-            // If D-pad skipping, show the amount skipped in an animation
-            if (!controllerViewState.controlsVisible && skipIndicatorDuration != 0L &&
-                prefs.dpadSeekMode != DpadSeekMode.SEEKBAR_TRICKPLAY
-            ) {
-                // Skip time mode: show seek distance indicator
-                SkipIndicator(
-                    durationMs = skipIndicatorDuration,
-                    onFinish = {
-                        skipIndicatorDuration = 0L
-                    },
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 70.dp),
-                )
-                // Show a small progress bar along the bottom of the screen
-                if (prefs.dpadSeekMode == DpadSeekMode.SEEKBAR_MINIMAL) {
-                    val percent = skipPosition.toFloat() / player.duration.toFloat()
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .align(Alignment.BottomCenter),
-                        ) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .align(Alignment.BottomStart)
-                                        .background(MaterialTheme.colorScheme.border)
-                                        .clip(RectangleShape)
-                                        .height(3.dp)
-                                        .fillMaxWidth(percent),
-                            )
-                        }
-                    }
                 }
             }
 

@@ -810,7 +810,6 @@ class PlaybackViewModel
                                 refreshRateService.changeRefreshRate(
                                     stream = stream,
                                     switchRefreshRate = prefs.refreshRateSwitching,
-                                    switchResolution = prefs.resolutionSwitching,
                                 )
                             }
                     }

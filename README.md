@@ -13,6 +13,10 @@ An open-source Jellyfin client for Android TV. This build focuses on video playb
 - **Separate video and audio badges.** The OSD shows each track’s playback mode beside the bottom-right controls. **Direct Play** means the file plays directly. **Original** means Jellyfin copied that track without re-encoding it, and **Transcoding** means Jellyfin re-encoded it. Video can also show **Remuxing** while details are pending. **Unconfirmed** indicates that the track status is unavailable.
 - **Video FPS and display refresh rate.** A third badge shows both rates together, for example `23.976 fps → 23.976 Hz`. The reading uses the active video format when available, with source metadata as a fallback for direct or copied video.
 
+- **D-pad seeking always uses the Trickplay seek bar.** Thumbnails appear when Jellyfin supplies them.
+- Removed automatic display resolution switching. Refresh rate matching continues at the current display resolution.
+- Removed AV1 software decoding. Supported devices can still decode AV1 in hardware.
+
 ### Browsing and settings
 
 - Removed **More Like This** rows from detail screens and the recommendation requests that populated them.
