@@ -50,9 +50,7 @@ import coil3.imageLoader
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.AppPreferences
-import com.github.damontecres.wholphin.preferences.AppSwitchPreference
 import com.github.damontecres.wholphin.preferences.ExoPlayerPreferences
-import com.github.damontecres.wholphin.preferences.ExperimentalPreference
 import com.github.damontecres.wholphin.preferences.HdrFormatPreferences
 import com.github.damontecres.wholphin.preferences.MpvPreferences
 import com.github.damontecres.wholphin.preferences.PlayerBackend
@@ -60,14 +58,12 @@ import com.github.damontecres.wholphin.preferences.ScreensaverPreference
 import com.github.damontecres.wholphin.preferences.SkipSegmentPreferences
 import com.github.damontecres.wholphin.preferences.advancedPreferences
 import com.github.damontecres.wholphin.preferences.basicPreferences
-import com.github.damontecres.wholphin.preferences.experimentalPreferences
 import com.github.damontecres.wholphin.preferences.lazyListWrapScrolling
 import com.github.damontecres.wholphin.preferences.screensaverPreferences
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.services.Release
 import com.github.damontecres.wholphin.services.SeerrConnectionStatus
 import com.github.damontecres.wholphin.services.UpdateChecker
-import com.github.damontecres.wholphin.ui.components.ConfirmDialog
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.ScrollableDialog
@@ -160,23 +156,25 @@ fun PreferencesContent(
     val prefList =
         when (preferenceScreenOption) {
             PreferenceScreenOption.BASIC -> basicPreferences
-            PreferenceScreenOption.ADVANCED -> advancedPreferences
+            PreferenceScreenOption.ADVANCED,
+            PreferenceScreenOption.EXPERIMENTAL,
+            -> advancedPreferences
             PreferenceScreenOption.EXO_PLAYER -> ExoPlayerPreferences
             PreferenceScreenOption.MPV -> MpvPreferences
             PreferenceScreenOption.SCREENSAVER -> screensaverPreferences
             PreferenceScreenOption.SKIP_SEGMENTS -> SkipSegmentPreferences
-            PreferenceScreenOption.EXPERIMENTAL -> experimentalPreferences
             PreferenceScreenOption.HDR_FORMATS -> HdrFormatPreferences
         }
     val screenTitle =
         when (preferenceScreenOption) {
             PreferenceScreenOption.BASIC -> R.string.settings
-            PreferenceScreenOption.ADVANCED -> R.string.advanced_settings
+            PreferenceScreenOption.ADVANCED,
+            PreferenceScreenOption.EXPERIMENTAL,
+            -> R.string.advanced_settings
             PreferenceScreenOption.EXO_PLAYER -> R.string.exoplayer_options
             PreferenceScreenOption.MPV -> R.string.mpv_options
             PreferenceScreenOption.SCREENSAVER -> R.string.screensaver_settings
             PreferenceScreenOption.SKIP_SEGMENTS -> R.string.skip_behavior
-            PreferenceScreenOption.EXPERIMENTAL -> R.string.experimental_settings
             PreferenceScreenOption.HDR_FORMATS -> R.string.hdr_formats
         }
 
@@ -609,46 +607,6 @@ fun PreferencesContent(
                                         onLongClick = null,
                                         interactionSource = interactionSource,
                                     )
-                                }
-
-                                ExperimentalPreference.Enable -> {
-                                    var showConfirm by remember { mutableStateOf(false) }
-                                    pref as AppSwitchPreference<AppPreferences>
-                                    val value = pref.getter.invoke(preferences)
-                                    SwitchPreference(
-                                        title = stringResource(pref.title),
-                                        value = value,
-                                        onClick = {
-                                            if (value) {
-                                                scope.launch(ExceptionHandler()) {
-                                                    preferences =
-                                                        viewModel.preferenceDataStore.updateData { prefs ->
-                                                            pref.setter.invoke(prefs, false)
-                                                        }
-                                                }
-                                            } else {
-                                                showConfirm = true
-                                            }
-                                        },
-                                        summaryOn = pref.summaryOn?.let { stringResource(pref.summaryOn) },
-                                        summaryOff = pref.summaryOff?.let { stringResource(pref.summaryOff) },
-                                    )
-                                    if (showConfirm) {
-                                        ConfirmDialog(
-                                            title = stringResource(R.string.confirm_enable_experimental_title),
-                                            body = stringResource(R.string.confirm_enable_experimental_body),
-                                            onCancel = { showConfirm = false },
-                                            onConfirm = {
-                                                showConfirm = false
-                                                scope.launch(ExceptionHandler()) {
-                                                    preferences =
-                                                        viewModel.preferenceDataStore.updateData { prefs ->
-                                                            pref.setter.invoke(prefs, true)
-                                                        }
-                                                }
-                                            },
-                                        )
-                                    }
                                 }
 
                                 else -> {

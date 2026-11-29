@@ -1,7 +1,6 @@
 package com.github.damontecres.wholphin.preferences
 
 import com.github.damontecres.wholphin.R
-import com.github.damontecres.wholphin.WholphinApplication
 import org.jellyfin.sdk.model.api.BaseItemKind
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -112,49 +111,7 @@ object ScreensaverPreference {
             summaryOff = R.string.disabled,
         )
 
-    const val DEFAULT_MAX_AGE = 16
-    private val maxAgeValues = listOf(0, 5, 10, 13, 14, 16, 18, 21, -1)
-    val MaxAge =
-        AppSliderPreference<AppPreferences>(
-            title = R.string.max_age_rating,
-            defaultValue = maxAgeValues.indexOf(DEFAULT_MAX_AGE).toLong(),
-            min = 0,
-            max = maxAgeValues.size - 1L,
-            interval = 1,
-            getter = {
-                it.interfacePreferences.screensaverPreference.maxAgeFilter
-                    .takeIf { it >= 0 }
-                    ?.let { maxAgeValues.indexOf(it).toLong() }
-                    ?: maxAgeValues.lastIndex.toLong()
-            },
-            setter = { prefs, value ->
-                prefs.updateScreensaverPreferences {
-                    maxAgeFilter = maxAgeValues[value.toInt()]
-                }
-            },
-            summarizer = { value ->
-                when (value) {
-                    null -> {
-                        null
-                    }
-
-                    maxAgeValues.lastIndex.toLong() -> {
-                        WholphinApplication.instance.getString(R.string.no_max)
-                    }
-
-                    0L -> {
-                        WholphinApplication.instance.getString(R.string.for_all_ages)
-                    }
-
-                    else -> {
-                        WholphinApplication.instance.getString(
-                            R.string.up_to_age,
-                            maxAgeValues[value.toInt()].toString(),
-                        )
-                    }
-                }
-            },
-        )
+    const val DEFAULT_MAX_AGE = -1
 
     val ItemTypes =
         AppMultiChoicePreference<AppPreferences, BaseItemKind>(

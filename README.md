@@ -19,6 +19,11 @@ An open-source Jellyfin client for Android TV. This build focuses on video playb
 
 ### Browsing and settings
 
+- The centre button toggles pause and play with one press while the playback controls are hidden.
+- Wholphin remembers the selected tab, prefers title logos when available and hides media management controls.
+- The screensaver applies no additional age-rating filter. Jellyfin account restrictions still apply.
+- Former experimental controls are available individually under **ExoPlayer** and **HDR formats** in Advanced Settings.
+
 - Removed **More Like This** rows from detail screens and the recommendation requests that populated them.
 - Removed local and remote trailer buttons and playback, including trailer library browsing.
 - Removed **Recommended** library tabs and the **Random** button from library and favourites screens.
@@ -32,7 +37,7 @@ An open-source Jellyfin client for Android TV. This build focuses on video playb
 
 - The Android launcher displays **Wholphin**. The release package ID is `com.github.damontecres.wholphin`.
 - GitHub Actions publishes signed Android TV APKs from `main` under versioned release tags. Releases include a universal APK and builds for ARM64, ARMv7 and x86-64. The workflow checks that the signing certificate matches the previous release.
-- The in-app updater checks this repository’s latest stable release. The update URL is fixed and has no settings entry.
+- The in-app updater automatically checks this repository’s latest stable release. The update URL is fixed and has no settings entry.
 - When Android requires install permission, the updater opens the system screen so you can allow Wholphin to install updates.
 
 ## Install on Android TV

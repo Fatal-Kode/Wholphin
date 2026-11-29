@@ -11,7 +11,6 @@ import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.services.UpdateChecker
 import com.github.damontecres.wholphin.ui.formatMaxBitrate
 import com.github.damontecres.wholphin.ui.nav.Destination
-import com.github.damontecres.wholphin.ui.preferences.ConditionalPreferences
 import com.github.damontecres.wholphin.ui.preferences.PreferenceGroup
 import com.github.damontecres.wholphin.ui.preferences.PreferenceScreenOption
 import com.github.damontecres.wholphin.ui.preferences.PreferenceValidation
@@ -546,18 +545,6 @@ sealed interface AppPreference<Pref, T> {
                 summaryOff = R.string.disabled,
             )
 
-        val RememberSelectedTab =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.remember_selected_tab,
-                defaultValue = false,
-                getter = { it.interfacePreferences.rememberSelectedTab },
-                setter = { prefs, value ->
-                    prefs.updateInterfacePreferences { rememberSelectedTab = value }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
-            )
-
         val ThemeColors =
             AppChoicePreference<AppPreferences, AppThemeColors>(
                 title = R.string.app_theme,
@@ -569,18 +556,6 @@ sealed interface AppPreference<Pref, T> {
                 displayValues = R.array.app_theme_colors,
                 indexToValue = { AppThemeColors.forNumber(it) },
                 valueToIndex = { if (it != AppThemeColors.UNRECOGNIZED) it.number else 0 },
-            )
-
-        val ShowLogos =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.prefer_logos,
-                defaultValue = true,
-                getter = { it.interfacePreferences.showLogos },
-                setter = { prefs, value ->
-                    prefs.updateInterfacePreferences { showLogos = value }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
             )
 
         val DisplayTogglesPref =
@@ -614,18 +589,6 @@ sealed interface AppPreference<Pref, T> {
                 title = R.string.check_for_updates,
                 getter = { },
                 setter = { prefs, _ -> prefs },
-            )
-
-        val AutoCheckForUpdates =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.auto_check_for_updates,
-                defaultValue = true,
-                getter = { it.autoCheckForUpdates },
-                setter = { prefs, value ->
-                    prefs.update { autoCheckForUpdates = value }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
             )
 
         val OssLicenseInfo =
@@ -830,30 +793,6 @@ sealed interface AppPreference<Pref, T> {
                 displayValues = R.array.backdrop_style_options,
                 indexToValue = { BackdropStyle.forNumber(it) },
                 valueToIndex = { it.number },
-            )
-
-        val ManageMedia =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.show_media_management,
-                defaultValue = false,
-                getter = { it.interfacePreferences.enableMediaManagement },
-                setter = { prefs, value ->
-                    prefs.updateInterfacePreferences { enableMediaManagement = value }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
-            )
-
-        val OneClickPause =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.one_click_pause,
-                defaultValue = false,
-                getter = { it.playbackPreferences.oneClickPause },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackPreferences { oneClickPause = value }
-                },
-                summaryOn = R.string.one_click_pause_summary_on,
-                summaryOff = R.string.disabled,
             )
 
         val SubtitleStyle =
@@ -1129,7 +1068,6 @@ val basicPreferences =
             preferences =
                 listOf(
                     AppPreference.SignInAuto,
-                    AppPreference.RememberSelectedTab,
 
                     AppPreference.SubtitleStyle,
                     AppPreference.ThemeColors,
@@ -1190,6 +1128,9 @@ private val ExoPlayerSettings =
         AppPreference.FfmpegPreference,
         AppPreference.DownMixStereo,
         AppPreference.Ac3Supported,
+        ExperimentalPreference.PreferAc3ForSurround,
+        ExperimentalPreference.DisableAudioOffload,
+        ExperimentalPreference.VideoTunneling,
         AppPreference.AssSubtitleMode,
         AppPreference.DirectPlayPgs,
         AppPreference.HdrFormatSettings,
@@ -1202,6 +1143,8 @@ private val HdrFormatSettings =
         AppPreference.DoviProfile5Override,
         AppPreference.DoviProfile7Override,
         AppPreference.DoviProfile8Override,
+        ExperimentalPreference.PreferDolbyVisionOverHdr10Plus,
+        ExperimentalPreference.ConvertDolbyVisionProfile7,
     )
 
 val ExoPlayerPreferences =
@@ -1259,8 +1202,6 @@ val advancedPreferences =
                     listOf(
                         AppPreference.ShowClock,
                         AppPreference.BackdropStylePref,
-                        AppPreference.ShowLogos,
-                        AppPreference.ManageMedia,
 
                         // Temporarily disabled, see https://github.com/damontecres/Wholphin/pull/127#issuecomment-3478058418
 //                    AppPreference.NavDrawerSwitchOnFocus,
@@ -1274,7 +1215,6 @@ val advancedPreferences =
                 title = R.string.playback,
                 preferences =
                     listOf(
-                        AppPreference.OneClickPause,
                         AppPreference.ControllerTimeout,
                         AppPreference.CinemaMode,
                         AppPreference.GlobalContentScale,
@@ -1293,17 +1233,6 @@ val advancedPreferences =
                 preferences = ExoPlayerSettings,
             ),
         )
-        if (UpdateChecker.ACTIVE) {
-            add(
-                PreferenceGroup(
-                    title = R.string.updates,
-                    preferences =
-                        listOf(
-                            AppPreference.AutoCheckForUpdates,
-                        ),
-                ),
-            )
-        }
         add(
             PreferenceGroup(
                 title = R.string.more,
@@ -1315,15 +1244,7 @@ val advancedPreferences =
                         AppPreference.DebugLogging,
                         AppPreference.ImageDiskCacheSize,
                         AppPreference.ClearImageCache,
-                        ExperimentalPreference.Enable,
                         AppPreference.OssLicenseInfo,
-                    ),
-                conditionalPreferences =
-                    listOf(
-                        ConditionalPreferences(
-                            condition = { it.experimentalPreferences.enabled },
-                            preferences = listOf(ExperimentalPreference.ExperimentalSettings),
-                        ),
                     ),
             ),
         )
@@ -1348,7 +1269,6 @@ val screensaverPreferences =
                     ScreensaverPreference.Duration,
                     ScreensaverPreference.ShowClock,
                     ScreensaverPreference.Animate,
-                    ScreensaverPreference.MaxAge,
                     ScreensaverPreference.ItemTypes,
                     ScreensaverPreference.Start,
                 ),

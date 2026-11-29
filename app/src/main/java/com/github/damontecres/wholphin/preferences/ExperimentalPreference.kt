@@ -1,30 +1,9 @@
 package com.github.damontecres.wholphin.preferences
 
 import com.github.damontecres.wholphin.R
-import com.github.damontecres.wholphin.ui.nav.Destination
-import com.github.damontecres.wholphin.ui.preferences.PreferenceGroup
-import com.github.damontecres.wholphin.ui.preferences.PreferenceScreenOption
 import com.github.damontecres.wholphin.ui.preferences.PreferenceValidation
 
 object ExperimentalPreference {
-    val Enable =
-        AppSwitchPreference<AppPreferences>(
-            title = R.string.experimental_settings,
-            defaultValue = false,
-            getter = { it.experimentalPreferences.enabled },
-            setter = { prefs, value ->
-                prefs.updateExperimentalPreferences { enabled = value }
-            },
-            summaryOn = R.string.enabled,
-            summaryOff = R.string.disabled,
-        )
-
-    val ExperimentalSettings =
-        AppDestinationPreference<AppPreferences>(
-            title = R.string.experimental_settings,
-            destination = Destination.Settings(PreferenceScreenOption.EXPERIMENTAL),
-        )
-
     val VideoTunneling =
         AppSwitchPreference<AppPreferences>(
             title = R.string.video_tunneling,
@@ -94,23 +73,6 @@ object ExperimentalPreference {
             summary = R.string.disable_audio_offload_summary,
         )
 }
-
-val experimentalPreferences =
-    buildList {
-        add(
-            PreferenceGroup(
-                title = R.string.experimental_settings,
-                preferences =
-                    listOf(
-                        ExperimentalPreference.VideoTunneling,
-                        ExperimentalPreference.PreferDolbyVisionOverHdr10Plus,
-                        ExperimentalPreference.ConvertDolbyVisionProfile7,
-                        ExperimentalPreference.PreferAc3ForSurround,
-                        ExperimentalPreference.DisableAudioOffload,
-                    ),
-            ),
-        )
-    }
 
 /**
  * Get a value from [ExperimentalPreference] or null if not enabled

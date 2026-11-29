@@ -19,7 +19,6 @@ class AppPreferencesSerializer
             AppPreferences
                 .newBuilder()
                 .apply {
-                    autoCheckForUpdates = AppPreference.AutoCheckForUpdates.defaultValue
                     sendCrashReports = false
                     debugLogging = AppPreference.DebugLogging.defaultValue
                     signInAutomatically = AppPreference.SignInAuto.defaultValue
@@ -95,7 +94,6 @@ class AppPreferencesSerializer
                                     AppPreference.NavDrawerSwitchOnFocus.defaultValue
                                 showClock = AppPreference.ShowClock.defaultValue
                                 backdropStyle = AppPreference.BackdropStylePref.defaultValue
-                                showLogos = AppPreference.ShowLogos.defaultValue
                                 clearDisplayToggles()
                                 addAllDisplayToggles(AppPreference.DisplayTogglesPref.defaultValue)
 
@@ -140,7 +138,6 @@ class AppPreferencesSerializer
                                             startDelay = ScreensaverPreference.DEFAULT_START_DELAY
                                             duration = ScreensaverPreference.DEFAULT_DURATION
                                             animate = ScreensaverPreference.Animate.defaultValue
-                                            maxAgeFilter = ScreensaverPreference.DEFAULT_MAX_AGE
                                             showClock = ScreensaverPreference.ShowClock.defaultValue
                                             clearItemTypes()
                                             addItemTypes(BaseItemKind.MOVIE.serialName)
@@ -186,11 +183,11 @@ class AppPreferencesSerializer
                                 convertDolbyVisionProfile7 =
                                     ExperimentalPreference.ConvertDolbyVisionProfile7.defaultValue
                             }.build()
-                }.build()
+                }.build().withFixedOptions()
 
         override suspend fun readFrom(input: InputStream): AppPreferences {
             try {
-                return AppPreferences.parseFrom(input)
+                return AppPreferences.parseFrom(input).withFixedOptions()
             } catch (exception: InvalidProtocolBufferException) {
                 throw CorruptionException("Cannot read proto.", exception)
             }
@@ -201,6 +198,28 @@ class AppPreferencesSerializer
             output: OutputStream,
         ) = t.writeTo(output)
     }
+
+private fun AppPreferences.withFixedOptions(): AppPreferences {
+    val oldExperimentalPreferences = experimentalPreferences
+    return update {
+        autoCheckForUpdates = true
+        playbackPreferences = playbackPreferences.toBuilder().setOneClickPause(true).build()
+        interfacePreferences = interfacePreferences.toBuilder().apply {
+            rememberSelectedTab = true
+            showLogos = true
+            enableMediaManagement = false
+            screensaverPreference = screensaverPreference.toBuilder()
+                .setMaxAgeFilter(ScreensaverPreference.DEFAULT_MAX_AGE)
+                .build()
+        }.build()
+        // Retain active choices without activating settings saved behind the old master switch.
+        experimentalPreferences = if (oldExperimentalPreferences.enabled) {
+            oldExperimentalPreferences
+        } else {
+            ExperimentalPreferences.newBuilder().setEnabled(true).build()
+        }
+    }
+}
 
 inline fun AppPreferences.update(block: AppPreferences.Builder.() -> Unit): AppPreferences = toBuilder().apply(block).build()
 
