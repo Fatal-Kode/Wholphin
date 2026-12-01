@@ -37,6 +37,7 @@ import com.github.damontecres.wholphin.util.BitstreamFilter
 import com.github.damontecres.wholphin.util.BitstreamFilteringCodecAdapterFactory
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7Conversion
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7ExtractorsFactory
+import com.github.damontecres.wholphin.util.SoftPulldownExtractorsFactory
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7Filter
 import com.github.damontecres.wholphin.util.Hdr10PlusMaskingFilter
 import com.github.damontecres.wholphin.util.WholphinDispatchers
@@ -69,6 +70,9 @@ class PlayerFactory
         var currentPlayer: Player? = null
             private set
 
+        @Volatile
+        var hardIvtcEnabled = false
+
         suspend fun createVideoPlayer(
             backend: PlayerBackend,
             appPreferences: AppPreferences,
@@ -80,6 +84,7 @@ class PlayerFactory
                     currentPlayer?.release()
                 }
             }
+            hardIvtcEnabled = false
             var assHandler: AssHandler? = null
             val newPlayer =
                 when (backend) {
@@ -118,12 +123,16 @@ class PlayerFactory
                         // Applied outermost so that a profile 7 track is advertised as 8.1 whichever
                         // extractor, media3's own or libass's Matroska replacement, produced it
                         fun ExtractorsFactory.forDolbyVision(): ExtractorsFactory =
-                            if (convertDolbyVisionProfile7) DolbyVisionProfile7ExtractorsFactory(this) else this
+                            SoftPulldownExtractorsFactory(
+                                if (convertDolbyVisionProfile7) DolbyVisionProfile7ExtractorsFactory(this) else this,
+                                enabled = { !hardIvtcEnabled },
+                            )
                         var renderersFactory: RenderersFactory =
                             WholphinRenderersFactory(
                                 context,
                                 preferDolbyVision,
                                 convertDolbyVisionProfile7,
+                                hardIvtcEnabled = { hardIvtcEnabled },
                             ).setEnableDecoderFallback(true)
                                 .setExtensionRendererMode(rendererMode)
 
@@ -303,6 +312,7 @@ class WholphinRenderersFactory(
     context: Context,
     private val preferDolbyVisionOverHdr10Plus: Boolean = false,
     private val convertDolbyVisionProfile7: Boolean = false,
+    private val hardIvtcEnabled: () -> Boolean = { false },
 ) : DefaultRenderersFactory(context) {
     @OptIn(ExperimentalApi::class)
     override fun buildVideoRenderers(
@@ -349,6 +359,15 @@ class WholphinRenderersFactory(
                     false,
                 )
         }
+        out.add(
+            HardTelecineRenderer(
+                allowedVideoJoiningTimeMs,
+                eventHandler,
+                eventListener,
+                MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
+                hardIvtcEnabled,
+            ),
+        )
         out.add(videoRendererBuilder.build())
     }
 }

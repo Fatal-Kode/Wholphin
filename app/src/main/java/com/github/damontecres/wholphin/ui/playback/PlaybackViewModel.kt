@@ -28,6 +28,7 @@ import androidx.media3.session.MediaSession
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.size.Size
+import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.data.ItemPlaybackDao
 import com.github.damontecres.wholphin.data.ItemPlaybackRepository
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -617,12 +618,17 @@ class PlaybackViewModel
         ): Unit =
             withContext(WholphinDispatchers.IO) {
                 val itemId = item.id
-                val sourceVideo = item.data.mediaSources
-                    ?.firstOrNull { sourceId != null && it.id == sourceId }
-                    ?.mediaStreams
+                val selectedSource = item.data.mediaSources?.firstOrNull { it.id == sourceId }
+                    ?: item.data.mediaSources?.firstOrNull().takeIf { sourceId == null }
+                val hardIvtcPath = BuildConfig.HARD_IVTC_PATH.trimEnd('/')
+                fun isHardIvtcPath(path: String?): Boolean =
+                    hardIvtcPath.isNotEmpty() && path?.startsWith("$hardIvtcPath/") == true
+
+                val sourceVideo = selectedSource?.mediaStreams
                     ?.firstOrNull { it.type == MediaStreamType.VIDEO }
                 val transcodeInterlacedSd =
-                    preferences.appPreferences.playbackPreferences.transcodeInterlacedSd &&
+                    !isHardIvtcPath(selectedSource?.path ?: item.data.path) &&
+                        preferences.appPreferences.playbackPreferences.transcodeInterlacedSd &&
                         sourceVideo?.isInterlaced == true &&
                         (sourceVideo.height ?: 0) in 1..576 &&
                         (sourceVideo.width ?: 0) in 1..1024
@@ -836,6 +842,8 @@ class PlaybackViewModel
                                 currentPlayback = playback,
                             )
                         }
+                        playerFactory.hardIvtcEnabled =
+                            transcodeType == PlayMethod.DIRECT_PLAY && isHardIvtcPath(source.path ?: selectedSource?.path)
                         player.setMediaItem(
                             mediaItem,
                             positionMs,
@@ -1574,6 +1582,21 @@ class PlaybackViewModel
         ) {
             Timber.v("onVideoDecoderInitialized: decoder=$decoderName")
             updateDecoder(decoderName, MediaType.VIDEO)
+            if (decoderName == "FFmpeg MPEG-2 hard 3:2 IVTC" && ::preferences.isInitialized) {
+                val prefs = preferences.appPreferences.playbackPreferences
+                val playback = state.value.currentPlayback
+                val stream = playback?.mediaSourceInfo?.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }
+                if (prefs.refreshRateSwitching && playback?.playMethod == PlayMethod.DIRECT_PLAY && stream != null) {
+                    viewModelScope.launch {
+                        if (state.value.currentPlayback?.mediaSourceInfo?.id == playback.mediaSourceInfo.id) {
+                            refreshRateService.changeRefreshRate(
+                                stream = stream.copy(realFrameRate = 24_000f / 1001),
+                                switchRefreshRate = true,
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         override fun onVideoDisabled(
@@ -1589,6 +1612,24 @@ class PlaybackViewModel
             format: Format,
             decoderReuseEvaluation: DecoderReuseEvaluation?,
         ) {
+            if (::preferences.isInitialized && format.sampleMimeType == MimeTypes.VIDEO_MPEG2
+                && format.frameRate == 24_000f / 1001
+                && preferences.appPreferences.playbackPreferences.refreshRateSwitching
+            ) {
+                val playback = state.value.currentPlayback
+                val stream = playback?.mediaSourceInfo?.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }
+                if (playback?.playMethod == PlayMethod.DIRECT_PLAY && stream != null) {
+                    viewModelScope.launch {
+                        if (state.value.currentPlayback?.mediaSourceInfo?.id == playback.mediaSourceInfo.id) {
+                            refreshRateService.changeRefreshRate(
+                                stream = stream.copy(realFrameRate = format.frameRate),
+                                switchRefreshRate = true,
+                            )
+                        }
+                    }
+                }
+            }
+
             decoderReuseEvaluation?.let { decoder ->
                 if (decoder.result != DecoderReuseEvaluation.REUSE_RESULT_NO) {
                     Timber.d("onVideoInputFormatChanged: decoder=${decoder.decoderName}")

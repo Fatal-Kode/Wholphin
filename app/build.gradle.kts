@@ -84,6 +84,7 @@ configure<ApplicationExtension> {
             }
         testInstrumentationRunner = "com.github.damontecres.wholphin.test.WholphinTestRunner"
 
+        buildConfigField("String", "HARD_IVTC_PATH", "\"\"")
         buildConfigField("long", "BUILD_TIME", System.currentTimeMillis().toString())
     }
 
@@ -133,7 +134,11 @@ configure<ApplicationExtension> {
             isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = true
-            applicationIdSuffix = ".sddeinterlace"
+            applicationIdSuffix = ".ivtctest"
+            val hardIvtcPath =
+                providers.environmentVariable("JELLYFIN_HARD_IVTC_PATH").orNull?.takeIf { it.isNotBlank() } ?: "/media/hard-telecine"
+            val escapedPath = hardIvtcPath.replace("\\", "\\\\").replace("\"", "\\\"")
+            buildConfigField("String", "HARD_IVTC_PATH", "\"$escapedPath\"")
             if (shouldSign.get()) signingConfig = signingConfigs.getByName("ci")
         }
     }
