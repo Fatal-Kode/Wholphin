@@ -842,8 +842,21 @@ class PlaybackViewModel
                                 currentPlayback = playback,
                             )
                         }
-                        playerFactory.hardIvtcEnabled =
-                            transcodeType == PlayMethod.DIRECT_PLAY && isHardIvtcPath(source.path ?: selectedSource?.path)
+                        val playbackPath = source.path?.takeIf { it.isNotBlank() }
+                            ?: selectedSource?.path?.takeIf { it.isNotBlank() }
+                            ?: item.data.path
+                        val hardIvtcPathMatched = isHardIvtcPath(playbackPath)
+                        playerFactory.hardIvtcEnabled = transcodeType == PlayMethod.DIRECT_PLAY && hardIvtcPathMatched
+                        if (hardIvtcPath.isNotEmpty()) {
+                            Timber.i(
+                                "Hard IVTC: share=%s, source=%s, matched=%b, method=%s, enabled=%b",
+                                hardIvtcPath,
+                                playbackPath,
+                                hardIvtcPathMatched,
+                                transcodeType,
+                                playerFactory.hardIvtcEnabled,
+                            )
+                        }
                         player.setMediaItem(
                             mediaItem,
                             positionMs,
