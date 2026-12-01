@@ -60,6 +60,7 @@ import androidx.media3.common.Player
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import com.github.damontecres.wholphin.services.HardTelecineRenderer
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.Chapter
@@ -396,15 +397,17 @@ private fun PlaybackModeBadges(playback: CurrentPlayback, player: Player) {
     val view = LocalView.current
     val sourceVideo = playback.mediaSourceInfo.mediaStreams.orEmpty().firstOrNull { it.type == MediaStreamType.VIDEO }
     val copiedVideo = playback.playMethod == PlayMethod.DIRECT_PLAY || playback.transcodeInfo?.isVideoDirect == true
+    val hardIvtc = playback.videoDecoder == HardTelecineRenderer.DECODER_NAME
     val sourceFps = if (copiedVideo) {
         sourceVideo?.averageFrameRate?.takeIf { it > 0f } ?: sourceVideo?.realFrameRate?.takeIf { it > 0f }
     } else {
         null
     }
-    val rates by produceState("— fps → — Hz", player, view, sourceFps) {
+    val rates by produceState("— fps → — Hz", player, view, sourceFps, hardIvtc) {
         val format = DecimalFormat("0.###")
         while (isActive) {
-            val fps = (player as? ExoPlayer)?.videoFormat?.frameRate?.takeIf { it > 0f }
+            val fps = if (hardIvtc) HardTelecineRenderer.FILM_FRAME_RATE else
+                (player as? ExoPlayer)?.videoFormat?.frameRate?.takeIf { it > 0f }
                 ?: player.currentTracks.groups.firstNotNullOfOrNull { group ->
                     if (group.type == C.TRACK_TYPE_VIDEO) {
                         (0 until group.length).firstNotNullOfOrNull { index ->

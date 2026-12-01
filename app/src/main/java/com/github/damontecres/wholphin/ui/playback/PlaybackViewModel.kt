@@ -44,6 +44,7 @@ import com.github.damontecres.wholphin.preferences.ShowNextUpWhen
 import com.github.damontecres.wholphin.preferences.SkipSegmentBehavior
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.enabled
+import com.github.damontecres.wholphin.services.HardTelecineRenderer
 import com.github.damontecres.wholphin.services.DatePlayedService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
@@ -1595,7 +1596,7 @@ class PlaybackViewModel
         ) {
             Timber.v("onVideoDecoderInitialized: decoder=$decoderName")
             updateDecoder(decoderName, MediaType.VIDEO)
-            if (decoderName == "FFmpeg MPEG-2 hard 3:2 IVTC" && ::preferences.isInitialized) {
+            if (decoderName == HardTelecineRenderer.DECODER_NAME && ::preferences.isInitialized) {
                 val prefs = preferences.appPreferences.playbackPreferences
                 val playback = state.value.currentPlayback
                 val stream = playback?.mediaSourceInfo?.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }
@@ -1603,7 +1604,7 @@ class PlaybackViewModel
                     viewModelScope.launch {
                         if (state.value.currentPlayback?.mediaSourceInfo?.id == playback.mediaSourceInfo.id) {
                             refreshRateService.changeRefreshRate(
-                                stream = stream.copy(realFrameRate = 24_000f / 1001),
+                                stream = stream.copy(realFrameRate = HardTelecineRenderer.FILM_FRAME_RATE),
                                 switchRefreshRate = true,
                             )
                         }

@@ -50,19 +50,33 @@ Java_com_github_damontecres_wholphin_services_HardTelecineRenderer_00024IvtcDeco
                 frame.pts == AV_NOPTS_VALUE) {
                 throw std::runtime_error("Unexpected IVTC output geometry or timing");
             }
+            // Media3's software video renderer reports output buffers as square pixels.
+            // Fit the MPEG-2 display ratio inside the decoded dimensions.
+            const auto sar = frame.sample_aspect_ratio;
+            int width = frame.width;
+            int height = frame.height;
+            if (sar.num > 0 && sar.den > 0) {
+                if (sar.num < sar.den) {
+                    width = static_cast<int>(av_rescale(width, sar.num, sar.den));
+                } else {
+                    height = static_cast<int>(av_rescale(height, sar.den, sar.num));
+                }
+            }
+            if (width <= 0 || height <= 0) throw std::runtime_error("Invalid MPEG-2 display aspect ratio");
+
             auto target = env->CallObjectMethod(owner, allocate,
                 static_cast<jlong>(av_rescale_q(frame.pts, timeBase, AVRational{1, 1000000})),
-                frame.width, frame.height);
+                width, height);
             if (!target) return;
             auto* px = static_cast<uint8_t*>(env->GetDirectBufferAddress(target));
             env->DeleteLocalRef(target);
             decoder.scale = sws_getCachedContext(decoder.scale, frame.width, frame.height,
-                static_cast<AVPixelFormat>(frame.format), frame.width, frame.height,
+                static_cast<AVPixelFormat>(frame.format), width, height,
                 AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
             if (!decoder.scale || !px) throw std::runtime_error("Could not allocate IVTC colour conversion");
             uint8_t* planes[] = {px, nullptr, nullptr, nullptr};
-            int strides[] = {frame.width * 4, 0, 0, 0};
-            if (sws_scale(decoder.scale, frame.data, frame.linesize, 0, frame.height, planes, strides) != frame.height) {
+            int strides[] = {width * 4, 0, 0, 0};
+            if (sws_scale(decoder.scale, frame.data, frame.linesize, 0, frame.height, planes, strides) != height) {
                 throw std::runtime_error("IVTC colour conversion failed");
             }
         };
@@ -99,7 +113,11 @@ Java_com_github_damontecres_wholphin_services_HardTelecineRenderer_present(
     }
     ANativeWindow_Buffer buffer{};
     bool success = false;
-    if (ANativeWindow_setBuffersGeometry(window, width, height, WINDOW_FORMAT_RGBA_8888) == 0 &&
+    const bool geometryMatches = ANativeWindow_getWidth(window) == width &&
+        ANativeWindow_getHeight(window) == height &&
+        ANativeWindow_getFormat(window) == WINDOW_FORMAT_RGBA_8888;
+    if ((geometryMatches ||
+        ANativeWindow_setBuffersGeometry(window, width, height, WINDOW_FORMAT_RGBA_8888) == 0) &&
         ANativeWindow_lock(window, &buffer, nullptr) == 0) {
         if (buffer.width == width && buffer.height == height && buffer.stride >= width) {
             auto* destination = static_cast<uint8_t*>(buffer.bits);

@@ -17,9 +17,15 @@ import androidx.media3.exoplayer.video.DecoderVideoRenderer;
 import androidx.media3.exoplayer.video.VideoRendererEventListener;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 @UnstableApi
 public final class HardTelecineRenderer extends DecoderVideoRenderer {
+    public static final String DECODER_NAME = "FFmpeg MPEG-2 hard 3:2 IVTC";
+    public static final float FILM_FRAME_RATE = 24000f / 1001;
     private static final boolean AVAILABLE;
 
     static {
@@ -68,6 +74,12 @@ public final class HardTelecineRenderer extends DecoderVideoRenderer {
     }
 
     @Override
+    protected void renderOutputBuffer(VideoDecoderOutputBuffer output, long timeUs, Format format)
+            throws DecoderException {
+        super.renderOutputBuffer(output, timeUs, output.format == null ? format : output.format);
+    }
+
+    @Override
     protected void renderOutputBufferToSurface(VideoDecoderOutputBuffer output, Surface surface)
             throws DecoderException {
         try {
@@ -93,13 +105,19 @@ public final class HardTelecineRenderer extends DecoderVideoRenderer {
         private final DecoderInputBuffer input = new DecoderInputBuffer(
                 DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_DIRECT);
         private final ArrayDeque<VideoDecoderOutputBuffer> output = new ArrayDeque<>();
+        private final ArrayDeque<VideoDecoderOutputBuffer> available = new ArrayDeque<>();
+        private final ExecutorService decodeWorker = Executors.newSingleThreadExecutor(
+                task -> new Thread(task, "Wholphin-IVTC"));
         private final Format format;
+        private Future<String> pendingDecode;
+        private volatile DecoderException failure;
         private long handle;
-        private long outputStartUs = Long.MIN_VALUE;
+        private volatile long outputStartUs = Long.MIN_VALUE;
         private boolean leased;
 
         IvtcDecoder(Format inputFormat) throws DecoderException {
-            format = inputFormat.buildUpon().setFrameRate(24000f / 1001).build();
+            format = inputFormat.buildUpon().setFrameRate(FILM_FRAME_RATE)
+                    .setPixelWidthHeightRatio(1f).build();
             ensureDecoder();
         }
 
@@ -112,7 +130,7 @@ public final class HardTelecineRenderer extends DecoderVideoRenderer {
 
         @Override
         public String getName() {
-            return "FFmpeg MPEG-2 hard 3:2 IVTC";
+            return DECODER_NAME;
         }
 
         @Override
@@ -122,7 +140,7 @@ public final class HardTelecineRenderer extends DecoderVideoRenderer {
 
         @Override
         public DecoderInputBuffer dequeueInputBuffer() {
-            if (leased || !output.isEmpty()) return null;
+            if (leased || pendingDecode != null || failure != null || !output.isEmpty()) return null;
             leased = true;
             input.clear();
             return input;
@@ -135,36 +153,76 @@ public final class HardTelecineRenderer extends DecoderVideoRenderer {
             ensureDecoder();
             final boolean eos = buffer.isEndOfStream();
             ByteBuffer data = buffer.data;
-            String error = decode(handle, data, data == null ? 0 : data.position(),
-                    data == null ? 0 : data.remaining(), buffer.timeUs, eos);
-            if (error != null) throw new DecoderException(error);
-            if (eos) {
-                VideoDecoderOutputBuffer end = new VideoDecoderOutputBuffer(unused -> {});
-                end.addFlag(C.BUFFER_FLAG_END_OF_STREAM);
-                output.add(end);
+            final int position = data == null ? 0 : data.position();
+            final int count = data == null ? 0 : data.remaining();
+            final long timeUs = buffer.timeUs;
+            pendingDecode = decodeWorker.submit(() -> {
+                String error = decode(handle, data, position, count, timeUs, eos);
+                if (error == null && eos) {
+                    VideoDecoderOutputBuffer end = new VideoDecoderOutputBuffer(unused -> {});
+                    end.addFlag(C.BUFFER_FLAG_END_OF_STREAM);
+                    output.add(end);
+                }
+                return error;
+            });
+        }
+
+        private void finishPendingDecode() {
+            if (pendingDecode == null) return;
+            try {
+                String error = pendingDecode.get();
+                if (error != null) failure = new DecoderException(error);
+            } catch (ExecutionException error) {
+                failure = new DecoderException("IVTC worker failed", error.getCause());
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while waiting for IVTC worker", interrupted);
             }
+            pendingDecode = null;
         }
 
         // Called synchronously by JNI, once per filtered output frame.
         private ByteBuffer allocateFrame(long timeUs, int width, int height) {
             if (timeUs < outputStartUs) return null;
-            VideoDecoderOutputBuffer buffer = new VideoDecoderOutputBuffer(unused -> {});
+            VideoDecoderOutputBuffer buffer;
+            synchronized (available) {
+                buffer = available.poll();
+            }
+            if (buffer == null) buffer = new VideoDecoderOutputBuffer(this::recycle);
+            buffer.clear();
             buffer.init(timeUs, C.VIDEO_OUTPUT_MODE_SURFACE_YUV, null);
             buffer.initForPrivateFrame(width, height);
             buffer.format = format;
-            buffer.data = ByteBuffer.allocateDirect(width * height * 4);
+            final int bytes = width * height * 4;
+            if (buffer.data == null || buffer.data.capacity() < bytes) {
+                buffer.data = ByteBuffer.allocateDirect(bytes);
+            } else {
+                buffer.data.clear();
+            }
             output.add(buffer);
             return buffer.data;
         }
 
+        private void recycle(VideoDecoderOutputBuffer buffer) {
+            synchronized (available) {
+                if (available.size() < 8) available.add(buffer);
+            }
+        }
+
         @Override
-        public VideoDecoderOutputBuffer dequeueOutputBuffer() {
+        public VideoDecoderOutputBuffer dequeueOutputBuffer() throws DecoderException {
+            if (pendingDecode != null && !pendingDecode.isDone()) return null;
+            finishPendingDecode();
+            if (failure != null) throw failure;
             return output.poll();
         }
 
         @Override
         public void flush() {
+            finishPendingDecode();
+            output.forEach(VideoDecoderOutputBuffer::release);
             output.clear();
+            failure = null;
             leased = false;
             if (handle != 0) close(handle);
             handle = 0;
@@ -173,6 +231,7 @@ public final class HardTelecineRenderer extends DecoderVideoRenderer {
         @Override
         public void release() {
             flush();
+            decodeWorker.shutdown();
         }
 
         private native long open();
