@@ -20,7 +20,7 @@ build_abi() (
         --enable-pic --enable-static --disable-shared --disable-programs --disable-doc \
         --disable-everything --disable-autodetect --disable-avformat --disable-swresample \
         --enable-avcodec --enable-avfilter --enable-swscale --enable-decoder=mpeg2video \
-        --enable-filter=buffer,buffersink,fieldmatch,bwdif,decimate "$@"
+        --enable-filter=buffer,buffersink,fieldmatch,decimate "$@"
     make -j"$(nproc)"
     make install
 

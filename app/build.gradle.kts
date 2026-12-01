@@ -134,7 +134,7 @@ configure<ApplicationExtension> {
             isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = true
-            applicationIdSuffix = ".ivtctvshows2"
+            applicationIdSuffix = ".ivtctvshows3"
             val hardIvtcPath =
                 providers.environmentVariable("JELLYFIN_HARD_IVTC_PATH").orNull?.takeIf { it.isNotBlank() } ?: "/TV-Shows-1"
             val escapedPath = hardIvtcPath.replace("\\", "\\\\").replace("\"", "\\\"")

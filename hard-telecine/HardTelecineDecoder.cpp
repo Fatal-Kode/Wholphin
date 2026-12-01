@@ -15,10 +15,7 @@ namespace wholphin {
 namespace {
 constexpr AVRational kNtscRate{30000, 1001};
 constexpr AVRational kFilmRate{24000, 1001};
-constexpr char kFilters[] =
-    "fieldmatch=order=auto:combmatch=full,"
-    "bwdif=mode=send_frame:parity=auto:deint=interlaced,"
-    "decimate=dupthresh=10:scthresh=100";
+constexpr char kFilters[] = "fieldmatch,decimate";
 
 void check(int code, const char* operation) {
     if (code >= 0) return;
@@ -129,7 +126,7 @@ void HardTelecineDecoder::setupFilters(const AVFrame& picture) {
     const int result = avfilter_graph_parse_ptr(graph_.get(), kFilters, &inputs, &outputs, nullptr);
     to.reset(inputs);
     from.reset(outputs);
-    check(result, "Connect Hades IVTC filter chain");
+    check(result, "Connect hard IVTC filter chain");
     check(avfilter_graph_config(graph_.get(), nullptr), "Configure IVTC filters");
     if (av_cmp_q(av_buffersink_get_frame_rate(sink_), kFilmRate) != 0) {
         throw std::runtime_error("Unexpected IVTC output frame rate");
