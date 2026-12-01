@@ -25,3 +25,12 @@
 
 # Keep external/native functions
 -keep class com.suyashbelekar.exoplayerhdrutils.libdovi.LibDovi { *; }
+
+# Hard IVTC uses named JNI entry points and looks up allocateFrame from native code.
+-keep class com.github.damontecres.wholphin.services.HardTelecineRenderer {
+    native <methods>;
+}
+-keep class com.github.damontecres.wholphin.services.HardTelecineRenderer$IvtcDecoder {
+    native <methods>;
+    private java.nio.ByteBuffer allocateFrame(long, int, int);
+}

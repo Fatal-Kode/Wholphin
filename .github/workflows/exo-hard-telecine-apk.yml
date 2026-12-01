@@ -19,22 +19,28 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Build FFmpeg MPEG-2 renderer
         run: bash hard-telecine/build-android.sh
-      - name: Build independent test APK
+      - name: Build optimized release test APKs
         env:
           JELLYFIN_HARD_IVTC_PATH: ${{ vars.JELLYFIN_HARD_IVTC_PATH }}
-        run: ./gradlew assembleDefaultDebug
+        run: ./gradlew assembleDefaultIvtcRelease
       - name: Verify ARM64 and ARMv7 APKs
         run: |
           set -euo pipefail
           for abi in arm64-v8a armeabi-v7a; do
-            apk=$(find app/build/outputs/apk/default/debug -name "*-$abi.apk" -print -quit)
+            apk=$(find app/build/outputs/apk/default/ivtcRelease -name "*-$abi.apk" -print -quit)
             test -n "$apk"
             "$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify "$apk"
+            badging=$("$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/aapt2" dump badging "$apk")
+            grep -F "package: name='com.github.damontecres.wholphin.ivtcrelease'" <<< "$badging"
+            if grep -q '^application-debuggable' <<< "$badging"; then
+              echo "::error::Release test APK is debuggable"
+              exit 1
+            fi
             unzip -l "$apk" | grep -F "lib/$abi/libwholphin_ivtc.so"
-            cp "$apk" "Wholphin-IVTC-TV-Shows-1-$abi.apk"
+            cp "$apk" "Wholphin-IVTC-Release-TV-Shows-1-$abi.apk"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Wholphin-IVTC-TV-Shows-1
-          path: Wholphin-IVTC-TV-Shows-1-*.apk
+          name: Wholphin-IVTC-Release-TV-Shows-1
+          path: Wholphin-IVTC-Release-TV-Shows-1-*.apk
           if-no-files-found: error
