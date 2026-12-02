@@ -37,6 +37,28 @@ class TestDisplayModeChoice {
     }
 
     @Test
+    fun interlacedFrameRatePrefersDoubleWhenAvailable() {
+        for ((fps, hz) in listOf(25f to 50f, 29.970f to 59.940f, 30f to 60f)) {
+            val exact = DisplayMode(1, 1920, 1080, fps)
+            val doubled = DisplayMode(2, 1920, 1080, hz)
+            fun choose(modes: List<DisplayMode>, switching: Boolean = true) =
+                RefreshRateService.findDisplayMode(
+                    displayModes = modes,
+                    streamWidth = 1920,
+                    streamHeight = 1080,
+                    targetFrameRate = fps,
+                    refreshRateSwitch = switching,
+                    resolutionSwitch = false,
+                    preferDoubleRate = true,
+                )
+
+            Assert.assertEquals(doubled, choose(listOf(exact, doubled)))
+            Assert.assertEquals(exact, choose(listOf(exact)))
+            Assert.assertEquals(exact, choose(listOf(exact, doubled), switching = false))
+        }
+    }
+
+    @Test
     fun test1() {
         val streamWidth = 1920
         val streamHeight = 1080

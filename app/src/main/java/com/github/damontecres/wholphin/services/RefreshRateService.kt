@@ -73,6 +73,7 @@ class RefreshRateService
                     targetFrameRate = frameRate,
                     refreshRateSwitch = switchRefreshRate,
                     resolutionSwitch = false,
+                    preferDoubleRate = stream.isInterlaced == true,
                 )
             Timber.i("Found display mode: %s, current=%s", targetMode, currentDisplayMode)
             if (targetMode != null && targetMode.modeId != currentDisplayMode.modeId) {
@@ -156,6 +157,7 @@ class RefreshRateService
                 targetFrameRate: Float,
                 refreshRateSwitch: Boolean,
                 resolutionSwitch: Boolean,
+                preferDoubleRate: Boolean = false,
             ): DisplayMode? {
                 val streamRate = targetFrameRate.times(1000).roundToInt()
 //                Timber.v("display modes: %s", displayModes.joinToString("\n"))
@@ -168,6 +170,17 @@ class RefreshRateService
                         displayModes
                             .filterNot { it.physicalHeight < streamHeight || it.physicalWidth < streamWidth }
                     }
+                if (refreshRateSwitch && preferDoubleRate && streamRate in setOf(25_000, 29_970, 30_000)) {
+                    val doubled = candidates.filter { it.refreshRateRounded == streamRate * 2 }
+                    val preferred =
+                        if (resolutionSwitch) {
+                            doubled.lastOrNull { it.physicalWidth == streamWidth && it.physicalHeight == streamHeight }
+                                ?: doubled.lastOrNull()
+                        } else {
+                            doubled.maxByOrNull { it.physicalWidth * it.physicalHeight }
+                        }
+                    if (preferred != null) return preferred
+                }
 //                Timber.v("display modes candidates: %s", candidates.joinToString("\n"))
                 return if (!resolutionSwitch) {
                     candidates
