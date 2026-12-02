@@ -28,7 +28,6 @@ import androidx.media3.session.MediaSession
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.size.Size
-import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.data.ItemPlaybackDao
 import com.github.damontecres.wholphin.data.ItemPlaybackRepository
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -44,7 +43,6 @@ import com.github.damontecres.wholphin.preferences.ShowNextUpWhen
 import com.github.damontecres.wholphin.preferences.SkipSegmentBehavior
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.preferences.enabled
-import com.github.damontecres.wholphin.services.HardTelecineRenderer
 import com.github.damontecres.wholphin.services.DatePlayedService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
@@ -619,17 +617,12 @@ class PlaybackViewModel
         ): Unit =
             withContext(WholphinDispatchers.IO) {
                 val itemId = item.id
-                val selectedSource = item.data.mediaSources?.firstOrNull { it.id == sourceId }
-                    ?: item.data.mediaSources?.firstOrNull().takeIf { sourceId == null }
-                val hardIvtcPath = BuildConfig.HARD_IVTC_PATH.trimEnd('/')
-                fun isHardIvtcPath(path: String?): Boolean =
-                    hardIvtcPath.isNotEmpty() && path?.startsWith("$hardIvtcPath/") == true
-
-                val sourceVideo = selectedSource?.mediaStreams
+                val sourceVideo = item.data.mediaSources
+                    ?.firstOrNull { sourceId != null && it.id == sourceId }
+                    ?.mediaStreams
                     ?.firstOrNull { it.type == MediaStreamType.VIDEO }
                 val transcodeInterlacedSd =
-                    !isHardIvtcPath(selectedSource?.path ?: item.data.path) &&
-                        preferences.appPreferences.playbackPreferences.transcodeInterlacedSd &&
+                    preferences.appPreferences.playbackPreferences.transcodeInterlacedSd &&
                         sourceVideo?.isInterlaced == true &&
                         (sourceVideo.height ?: 0) in 1..576 &&
                         (sourceVideo.width ?: 0) in 1..1024
@@ -841,21 +834,6 @@ class PlaybackViewModel
                             it.copy(
                                 loading = LoadingState.Success,
                                 currentPlayback = playback,
-                            )
-                        }
-                        val playbackPath = source.path?.takeIf { it.isNotBlank() }
-                            ?: selectedSource?.path?.takeIf { it.isNotBlank() }
-                            ?: item.data.path
-                        val hardIvtcPathMatched = isHardIvtcPath(playbackPath)
-                        playerFactory.hardIvtcEnabled = transcodeType == PlayMethod.DIRECT_PLAY && hardIvtcPathMatched
-                        if (hardIvtcPath.isNotEmpty()) {
-                            Timber.i(
-                                "Hard IVTC: share=%s, source=%s, matched=%b, method=%s, enabled=%b",
-                                hardIvtcPath,
-                                playbackPath,
-                                hardIvtcPathMatched,
-                                transcodeType,
-                                playerFactory.hardIvtcEnabled,
                             )
                         }
                         player.setMediaItem(
@@ -1596,21 +1574,6 @@ class PlaybackViewModel
         ) {
             Timber.v("onVideoDecoderInitialized: decoder=$decoderName")
             updateDecoder(decoderName, MediaType.VIDEO)
-            if (decoderName == HardTelecineRenderer.DECODER_NAME && ::preferences.isInitialized) {
-                val prefs = preferences.appPreferences.playbackPreferences
-                val playback = state.value.currentPlayback
-                val stream = playback?.mediaSourceInfo?.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }
-                if (prefs.refreshRateSwitching && playback?.playMethod == PlayMethod.DIRECT_PLAY && stream != null) {
-                    viewModelScope.launch {
-                        if (state.value.currentPlayback?.mediaSourceInfo?.id == playback.mediaSourceInfo.id) {
-                            refreshRateService.changeRefreshRate(
-                                stream = stream.copy(realFrameRate = HardTelecineRenderer.FILM_FRAME_RATE),
-                                switchRefreshRate = true,
-                            )
-                        }
-                    }
-                }
-            }
         }
 
         override fun onVideoDisabled(

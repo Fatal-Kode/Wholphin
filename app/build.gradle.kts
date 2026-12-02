@@ -84,7 +84,6 @@ configure<ApplicationExtension> {
             }
         testInstrumentationRunner = "com.github.damontecres.wholphin.test.WholphinTestRunner"
 
-        buildConfigField("String", "HARD_IVTC_PATH", "\"\"")
         buildConfigField("long", "BUILD_TIME", System.currentTimeMillis().toString())
     }
 
@@ -130,22 +129,18 @@ configure<ApplicationExtension> {
             }
         }
 
-        create("ivtcRelease") {
+        create("softIvtcRelease") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
-            applicationIdSuffix = ".ivtcfilmclock"
+            applicationIdSuffix = ".softivtctest"
             signingConfig = signingConfigs.getByName("debug")
-            val hardIvtcPath =
-                providers.environmentVariable("JELLYFIN_HARD_IVTC_PATH").orNull?.takeIf { it.isNotBlank() } ?: "/TV-Shows-1"
-            val escapedPath = hardIvtcPath.replace("\\", "\\\\").replace("\"", "\\\"")
-            buildConfigField("String", "HARD_IVTC_PATH", "\"$escapedPath\"")
         }
 
         debug {
             isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = true
-            applicationIdSuffix = ".ivtctvshows3"
+            applicationIdSuffix = ".sddeinterlace"
             if (shouldSign.get()) signingConfig = signingConfigs.getByName("ci")
         }
     }

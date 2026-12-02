@@ -24,7 +24,6 @@ import kotlin.math.roundToLong
 
 class SoftPulldownExtractorsFactory(
     delegate: ExtractorsFactory,
-    private val enabled: () -> Boolean,
 ) : ForwardingExtractorsFactory(delegate) {
     override fun createExtractors(): Array<Extractor> = wrap(super.createExtractors())
 
@@ -34,7 +33,7 @@ class SoftPulldownExtractorsFactory(
     ): Array<Extractor> = wrap(super.createExtractors(uri, responseHeaders))
 
     private fun wrap(extractors: Array<Extractor>): Array<Extractor> =
-        if (enabled()) Array(extractors.size) { SoftPulldownExtractor(extractors[it]) } else extractors
+        Array(extractors.size) { SoftPulldownExtractor(extractors[it]) }
 }
 
 private class SoftPulldownExtractor(
