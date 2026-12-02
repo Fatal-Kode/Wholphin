@@ -52,8 +52,7 @@ class RefreshRateService
                     .filter {
                         it.physicalWidth == currentDisplayMode.physicalWidth &&
                             it.physicalHeight == currentDisplayMode.physicalHeight
-                    }
-                    .map { DisplayMode(it) }
+                    }.map { DisplayMode(it) }
                     .sortedWith(
                         compareByDescending<DisplayMode>({ it.physicalWidth * it.physicalHeight })
                             .thenBy { it.refreshRateRounded },
