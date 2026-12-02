@@ -813,6 +813,18 @@ sealed interface AppPreference<Pref, T> {
                 summaryOff = R.string.disabled,
             )
 
+        val TranscodeMixedNtsc =
+            AppSwitchPreference<AppPreferences>(
+                title = R.string.transcode_mixed_ntsc,
+                defaultValue = false,
+                getter = { it.playbackPreferences.transcodeMixedNtsc },
+                setter = { prefs, value ->
+                    prefs.updatePlaybackPreferences { transcodeMixedNtsc = value }
+                },
+                summaryOn = R.string.transcode_mixed_ntsc_summary,
+                summaryOff = R.string.disabled,
+            )
+
         val RefreshRateSwitching =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.refresh_rate_switching,
@@ -1222,6 +1234,7 @@ val advancedPreferences =
                         AppPreference.MaxResolutionPref,
                         AppPreference.MaxBitrate,
                         AppPreference.TranscodeInterlacedSd,
+                        AppPreference.TranscodeMixedNtsc,
                         AppPreference.RefreshRateSwitching,
                         AppPreference.PlaybackDebugInfo,
                     ),

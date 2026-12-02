@@ -132,7 +132,7 @@ configure<ApplicationExtension> {
         create("softIvtcRelease") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
-            applicationIdSuffix = ".softivtctest"
+            applicationIdSuffix = ".mixedntsctest"
             signingConfig = signingConfigs.getByName("debug")
         }
 

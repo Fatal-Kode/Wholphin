@@ -46,6 +46,7 @@ import com.github.damontecres.wholphin.preferences.enabled
 import com.github.damontecres.wholphin.services.DatePlayedService
 import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.ImageUrlService
+import com.github.damontecres.wholphin.services.MixedCadenceProbe
 import com.github.damontecres.wholphin.services.MusicService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.PlayerFactory
@@ -155,6 +156,7 @@ class PlaybackViewModel
         private val imageUrlService: ImageUrlService,
         private val screensaverService: ScreensaverService,
         private val musicService: MusicService,
+        private val mixedCadenceProbe: MixedCadenceProbe,
         @Assisted private val destination: Destination,
     ) : ViewModel(),
         Player.Listener,
@@ -617,15 +619,33 @@ class PlaybackViewModel
         ): Unit =
             withContext(WholphinDispatchers.IO) {
                 val itemId = item.id
-                val sourceVideo = item.data.mediaSources
-                    ?.firstOrNull { sourceId != null && it.id == sourceId }
-                    ?.mediaStreams
+                val sources = item.data.mediaSources
+                val selectedSource =
+                    if (sourceId == null) sources?.firstOrNull() else sources?.firstOrNull { it.id == sourceId }
+                val sourceVideo = selectedSource?.mediaStreams
                     ?.firstOrNull { it.type == MediaStreamType.VIDEO }
-                val transcodeInterlacedSd =
-                    preferences.appPreferences.playbackPreferences.transcodeInterlacedSd &&
+                val playbackPreferences = preferences.appPreferences.playbackPreferences
+                val transcodeAllInterlacedSd =
+                    playbackPreferences.transcodeInterlacedSd &&
+                        sourceId != null &&
                         sourceVideo?.isInterlaced == true &&
                         (sourceVideo.height ?: 0) in 1..576 &&
                         (sourceVideo.width ?: 0) in 1..1024
+                val transcodeInterlacedSd = transcodeAllInterlacedSd ||
+                    (playbackPreferences.transcodeMixedNtsc &&
+                        selectedSource != null && !selectedSource.isRemote &&
+                        (selectedSource.container.equals(Codec.Container.MKV, ignoreCase = true) ||
+                            selectedSource.container.equals("matroska", ignoreCase = true)) &&
+                        sourceVideo?.codec.equals(Codec.Video.MPEG2VIDEO, ignoreCase = true) &&
+                        sourceVideo?.height == 480 && (sourceVideo.width ?: 0) in 1..720 &&
+                        mixedCadenceProbe.requiresServerDeinterlacing(
+                            api.videoApi.getVideoStreamUrl(
+                                itemId = itemId,
+                                mediaSourceId = selectedSource.id,
+                                static = true,
+                                tag = selectedSource.eTag,
+                            ),
+                        ))
 
                 trackChangeListener?.let { onMain { player.removeListener(it) } }
                 trackChangeListener = null

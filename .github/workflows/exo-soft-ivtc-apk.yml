@@ -27,7 +27,7 @@ jobs:
             test -n "$apk"
             "$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify "$apk"
             badging=$("$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/aapt2" dump badging "$apk")
-            grep -F "package: name='com.github.damontecres.wholphin.softivtctest'" <<< "$badging"
+            grep -F "package: name='com.github.damontecres.wholphin.mixedntsctest'" <<< "$badging"
             if grep -q '^application-debuggable' <<< "$badging"; then
               echo "::error::Release test APK is debuggable"
               exit 1
@@ -37,10 +37,10 @@ jobs:
               echo "::error::Soft IVTC test includes the hard-IVTC library"
               exit 1
             fi
-            cp "$apk" "Wholphin-Soft-IVTC-Release-$abi.apk"
+            cp "$apk" "Wholphin-Mixed-NTSC-Release-$abi.apk"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Wholphin-Soft-IVTC-Release
-          path: Wholphin-Soft-IVTC-Release-*.apk
+          name: Wholphin-Mixed-NTSC-Release
+          path: Wholphin-Mixed-NTSC-Release-*.apk
           if-no-files-found: error

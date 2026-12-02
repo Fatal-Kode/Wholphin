@@ -95,6 +95,7 @@ message PlaybackPreferences {
   bool cinema_mode = 25;
   DpadSeekMode dpad_seek_mode = 26;
   bool transcode_interlaced_sd = 27;
+  bool transcode_mixed_ntsc = 28;
 }
 
 enum DpadSeekMode {
