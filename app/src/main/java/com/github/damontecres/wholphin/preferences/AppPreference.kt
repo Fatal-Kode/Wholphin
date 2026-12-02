@@ -1157,6 +1157,7 @@ private val HdrFormatSettings =
         AppPreference.DoviProfile8Override,
         ExperimentalPreference.PreferDolbyVisionOverHdr10Plus,
         ExperimentalPreference.ConvertDolbyVisionProfile7,
+        ExperimentalPreference.DirectPlayInvalidDolbyVision,
     )
 
 val ExoPlayerPreferences =
