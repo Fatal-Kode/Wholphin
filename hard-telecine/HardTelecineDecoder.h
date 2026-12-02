@@ -1,5 +1,7 @@
 #pragma once
 
+#include "FilmClock.h"
+
 #include <functional>
 #include <memory>
 
@@ -37,6 +39,7 @@ private:
     AVRational inputTimeBase_;
     AVFilterContext* source_ = nullptr;
     AVFilterContext* sink_ = nullptr;
+    FilmClock filmClock_;
     bool finished_ = false;
 };
 

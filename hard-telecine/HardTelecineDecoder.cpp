@@ -2,12 +2,14 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 
 extern "C" {
 #include <libavfilter/buffersink.h>
 #include <libavfilter/buffersrc.h>
+#include <libavutil/dict.h>
 #include <libavutil/error.h>
 }
 
@@ -15,6 +17,8 @@ namespace wholphin {
 namespace {
 constexpr AVRational kNtscRate{30000, 1001};
 constexpr AVRational kFilmRate{24000, 1001};
+constexpr AVRational kMicroseconds{1, 1000000};
+constexpr char kSourcePts[] = "wholphin.source_pts_us";
 constexpr char kFilters[] = "fieldmatch,decimate";
 
 void check(int code, const char* operation) {
@@ -80,6 +84,9 @@ void HardTelecineDecoder::drainDecoder(const Receiver& receiver) {
         if (!source_) setupFilters(*decoded_);
         decoded_->pts = decoded_->best_effort_timestamp;
         if (decoded_->pts == AV_NOPTS_VALUE) throw std::runtime_error("MPEG-2 picture lacks a timestamp");
+        const auto sourceUs = av_rescale_q(decoded_->pts, inputTimeBase_, kMicroseconds);
+        check(av_dict_set_int(&decoded_->metadata, kSourcePts, sourceUs, 0),
+            "Store original picture timestamp");
         check(av_buffersrc_add_frame_flags(source_, decoded_.get(), 0), "Queue decoded picture");
         drainFilters(receiver);
     }
@@ -90,7 +97,16 @@ void HardTelecineDecoder::drainFilters(const Receiver& receiver) {
         const int result = av_buffersink_get_frame(sink_, filtered_.get());
         if (result == AVERROR(EAGAIN) || result == AVERROR_EOF) return;
         check(result, "Read reconstructed film picture");
-        receiver(*filtered_, av_buffersink_get_time_base(sink_));
+        if (filtered_->pts == AV_NOPTS_VALUE) throw std::runtime_error("IVTC picture lacks a timestamp");
+        const auto* sourcePts = av_dict_get(filtered_->metadata, kSourcePts, nullptr, 0);
+        const auto sourceUs = sourcePts
+            ? std::optional<int64_t>{std::strtoll(sourcePts->value, nullptr, 10)}
+            : std::nullopt;
+        const auto filteredUs = av_rescale_q(filtered_->pts, av_buffersink_get_time_base(sink_), kMicroseconds);
+        if (const auto presentationUs = filmClock_.next(sourceUs, filteredUs)) {
+            filtered_->pts = *presentationUs;
+            receiver(*filtered_, kMicroseconds);
+        }
         av_frame_unref(filtered_.get());
     }
 }

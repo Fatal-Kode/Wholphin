@@ -133,7 +133,7 @@ configure<ApplicationExtension> {
         create("ivtcRelease") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
-            applicationIdSuffix = ".ivtcqueue"
+            applicationIdSuffix = ".ivtcfilmclock"
             signingConfig = signingConfigs.getByName("debug")
             val hardIvtcPath =
                 providers.environmentVariable("JELLYFIN_HARD_IVTC_PATH").orNull?.takeIf { it.isNotBlank() } ?: "/TV-Shows-1"
