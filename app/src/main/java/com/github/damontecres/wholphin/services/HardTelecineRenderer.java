@@ -17,10 +17,12 @@ import androidx.media3.exoplayer.video.DecoderVideoRenderer;
 import androidx.media3.exoplayer.video.VideoRendererEventListener;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+
 
 @UnstableApi
 public final class HardTelecineRenderer extends DecoderVideoRenderer {
@@ -102,22 +104,29 @@ public final class HardTelecineRenderer extends DecoderVideoRenderer {
 
     private static final class IvtcDecoder
             implements Decoder<DecoderInputBuffer, VideoDecoderOutputBuffer, DecoderException> {
-        private final DecoderInputBuffer input = new DecoderInputBuffer(
-                DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_DIRECT);
-        private final ArrayDeque<VideoDecoderOutputBuffer> output = new ArrayDeque<>();
+        private static final int INPUT_QUEUE_CAPACITY = 8;
+        private static final int OUTPUT_HIGH_WATERMARK = 6;
+
+        private final ArrayBlockingQueue<DecoderInputBuffer> inputs =
+                new ArrayBlockingQueue<>(INPUT_QUEUE_CAPACITY);
+        private final ConcurrentLinkedQueue<VideoDecoderOutputBuffer> output =
+                new ConcurrentLinkedQueue<>();
         private final ArrayDeque<VideoDecoderOutputBuffer> available = new ArrayDeque<>();
         private final ExecutorService decodeWorker = Executors.newSingleThreadExecutor(
                 task -> new Thread(task, "Wholphin-IVTC"));
         private final Format format;
-        private Future<String> pendingDecode;
         private volatile DecoderException failure;
-        private long handle;
         private volatile long outputStartUs = Long.MIN_VALUE;
-        private boolean leased;
+        private volatile int generation;
+        private DecoderInputBuffer leasedInput;
+        private long handle;
 
         IvtcDecoder(Format inputFormat) throws DecoderException {
             format = inputFormat.buildUpon().setFrameRate(FILM_FRAME_RATE)
                     .setPixelWidthHeightRatio(1f).build();
+            for (int i = 0; i < INPUT_QUEUE_CAPACITY; i++) {
+                inputs.add(new DecoderInputBuffer(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_DIRECT));
+            }
             ensureDecoder();
         }
 
@@ -139,47 +148,47 @@ public final class HardTelecineRenderer extends DecoderVideoRenderer {
         }
 
         @Override
-        public DecoderInputBuffer dequeueInputBuffer() {
-            if (leased || pendingDecode != null || failure != null || !output.isEmpty()) return null;
-            leased = true;
-            input.clear();
-            return input;
+        public DecoderInputBuffer dequeueInputBuffer() throws DecoderException {
+            if (failure != null) throw failure;
+            if (leasedInput != null || output.size() >= OUTPUT_HIGH_WATERMARK) return null;
+            leasedInput = inputs.poll();
+            if (leasedInput != null) leasedInput.clear();
+            return leasedInput;
         }
 
         @Override
-        public void queueInputBuffer(DecoderInputBuffer buffer) throws DecoderException {
-            if (!leased || buffer != input) throw new IllegalStateException("Unexpected decoder buffer");
-            leased = false;
-            ensureDecoder();
-            final boolean eos = buffer.isEndOfStream();
-            ByteBuffer data = buffer.data;
-            final int position = data == null ? 0 : data.position();
-            final int count = data == null ? 0 : data.remaining();
-            final long timeUs = buffer.timeUs;
-            pendingDecode = decodeWorker.submit(() -> {
-                String error = decode(handle, data, position, count, timeUs, eos);
-                if (error == null && eos) {
-                    VideoDecoderOutputBuffer end = new VideoDecoderOutputBuffer(unused -> {});
-                    end.addFlag(C.BUFFER_FLAG_END_OF_STREAM);
-                    output.add(end);
+        public void queueInputBuffer(DecoderInputBuffer buffer) {
+            if (buffer != leasedInput) throw new IllegalStateException("Unexpected decoder buffer");
+            leasedInput = null;
+            final int queuedGeneration = generation;
+            decodeWorker.execute(() -> {
+                try {
+                    if (queuedGeneration != generation || failure != null) return;
+                    ensureDecoder();
+                    final boolean eos = buffer.isEndOfStream();
+                    ByteBuffer data = buffer.data;
+                    String error = decode(handle, data, data == null ? 0 : data.position(),
+                            data == null ? 0 : data.remaining(), buffer.timeUs, eos);
+                    if (error != null) throw new DecoderException(error);
+                    if (eos) {
+                        VideoDecoderOutputBuffer end = new VideoDecoderOutputBuffer(unused -> {});
+                        end.addFlag(C.BUFFER_FLAG_END_OF_STREAM);
+                        output.add(end);
+                    }
+                } catch (DecoderException | RuntimeException error) {
+                    failure = new DecoderException("IVTC worker failed: " + error.getMessage(), error);
+                } finally {
+                    if (writingFrame != null) {
+                        writingFrame.release();
+                        writingFrame = null;
+                    }
+                    inputs.add(buffer);
                 }
-                return error;
             });
         }
 
-        private void finishPendingDecode() {
-            if (pendingDecode == null) return;
-            try {
-                String error = pendingDecode.get();
-                if (error != null) failure = new DecoderException(error);
-            } catch (ExecutionException error) {
-                failure = new DecoderException("IVTC worker failed", error.getCause());
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("Interrupted while waiting for IVTC worker", interrupted);
-            }
-            pendingDecode = null;
-        }
+        // Accessed only by the decoder worker during a native decode call.
+        private VideoDecoderOutputBuffer writingFrame;
 
         // Called synchronously by JNI, once per filtered output frame.
         private ByteBuffer allocateFrame(long timeUs, int width, int height) {
@@ -199,8 +208,13 @@ public final class HardTelecineRenderer extends DecoderVideoRenderer {
             } else {
                 buffer.data.clear();
             }
-            output.add(buffer);
+            writingFrame = buffer;
             return buffer.data;
+        }
+
+        private void publishFrame() {
+            output.add(writingFrame);
+            writingFrame = null;
         }
 
         private void recycle(VideoDecoderOutputBuffer buffer) {
@@ -211,21 +225,31 @@ public final class HardTelecineRenderer extends DecoderVideoRenderer {
 
         @Override
         public VideoDecoderOutputBuffer dequeueOutputBuffer() throws DecoderException {
-            if (pendingDecode != null && !pendingDecode.isDone()) return null;
-            finishPendingDecode();
             if (failure != null) throw failure;
             return output.poll();
         }
 
         @Override
         public void flush() {
-            finishPendingDecode();
-            output.forEach(VideoDecoderOutputBuffer::release);
-            output.clear();
+            ++generation;
+            try {
+                decodeWorker.submit(() -> {
+                    if (handle != 0) close(handle);
+                    handle = 0;
+                }).get();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while flushing IVTC", interrupted);
+            } catch (ExecutionException error) {
+                throw new IllegalStateException("Could not flush IVTC", error.getCause());
+            }
+            VideoDecoderOutputBuffer frame;
+            while ((frame = output.poll()) != null) frame.release();
             failure = null;
-            leased = false;
-            if (handle != 0) close(handle);
-            handle = 0;
+            if (leasedInput != null) {
+                inputs.add(leasedInput);
+                leasedInput = null;
+            }
         }
 
         @Override

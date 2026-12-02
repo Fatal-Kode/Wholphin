@@ -41,9 +41,12 @@ Java_com_github_damontecres_wholphin_services_HardTelecineRenderer_00024IvtcDeco
     JNIEnv* env, jobject owner, jlong handle, jobject data, jint offset, jint size,
     jlong pts, jboolean eos) {
     auto& decoder = *reinterpret_cast<Decoder*>(handle);
-    const auto allocate = env->GetMethodID(env->GetObjectClass(owner),
+    const auto ownerClass = env->GetObjectClass(owner);
+    const auto allocate = env->GetMethodID(ownerClass,
         "allocateFrame", "(JII)Ljava/nio/ByteBuffer;");
     if (!allocate) return nullptr;
+    const auto publish = env->GetMethodID(ownerClass, "publishFrame", "()V");
+    if (!publish) return nullptr;
     try {
         const auto receive = [&](const AVFrame& frame, AVRational timeBase) {
             if (frame.width <= 0 || frame.width > 720 || frame.height != 480 ||
@@ -67,6 +70,7 @@ Java_com_github_damontecres_wholphin_services_HardTelecineRenderer_00024IvtcDeco
             auto target = env->CallObjectMethod(owner, allocate,
                 static_cast<jlong>(av_rescale_q(frame.pts, timeBase, AVRational{1, 1000000})),
                 width, height);
+            if (env->ExceptionCheck()) throw std::runtime_error("Could not allocate decoded frame");
             if (!target) return;
             auto* px = static_cast<uint8_t*>(env->GetDirectBufferAddress(target));
             env->DeleteLocalRef(target);
@@ -79,6 +83,8 @@ Java_com_github_damontecres_wholphin_services_HardTelecineRenderer_00024IvtcDeco
             if (sws_scale(decoder.scale, frame.data, frame.linesize, 0, frame.height, planes, strides) != height) {
                 throw std::runtime_error("IVTC colour conversion failed");
             }
+            env->CallVoidMethod(owner, publish);
+            if (env->ExceptionCheck()) throw std::runtime_error("Could not publish decoded frame");
         };
 
         if (eos) {

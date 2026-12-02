@@ -31,7 +31,7 @@ jobs:
             test -n "$apk"
             "$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify "$apk"
             badging=$("$ANDROID_SDK_ROOT/build-tools/$BUILD_TOOLS_VERSION/aapt2" dump badging "$apk")
-            grep -F "package: name='com.github.damontecres.wholphin.ivtcrelease'" <<< "$badging"
+            grep -F "package: name='com.github.damontecres.wholphin.ivtcqueue'" <<< "$badging"
             if grep -q '^application-debuggable' <<< "$badging"; then
               echo "::error::Release test APK is debuggable"
               exit 1

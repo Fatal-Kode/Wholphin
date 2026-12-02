@@ -33,4 +33,5 @@
 -keep class com.github.damontecres.wholphin.services.HardTelecineRenderer$IvtcDecoder {
     native <methods>;
     private java.nio.ByteBuffer allocateFrame(long, int, int);
+    private void publishFrame();
 }
