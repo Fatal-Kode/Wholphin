@@ -1,53 +1,39 @@
-# Wholphin
+# Wholphin for Android TV
 
-An open-source Jellyfin client for Android TV. This build focuses on video playback across Android TV devices.
+A video-focused fork of [Wholphin](https://github.com/damontecres/Wholphin), an open-source Jellyfin client for Android TV.
 
-[Download Wholphin](https://github.com/Fatal-Kode/Wholphin/releases/latest/download/Wholphin-release.apk) · [Releases](https://github.com/Fatal-Kode/Wholphin/releases) · [Version tags](https://github.com/Fatal-Kode/Wholphin/tags)
+[Download APK](https://github.com/Fatal-Kode/Wholphin/releases/latest/download/Wholphin-release.apk) · [Release notes and architecture-specific APKs](https://github.com/Fatal-Kode/Wholphin/releases/latest)
 
-## Changes in this build
+## Playback
 
-### Playback
+- **ExoPlayer** is the built-in video player. Supported devices can decode AV1 in hardware.
+- **Automatic soft IVTC** recovers the 23.976 fps film cadence from confirmed MPEG-2 soft pulldown during Direct Play.
+- **Refresh rate switching** keeps the current display resolution and prefers double-rate modes for interlaced video when supported. The supported pairs are 25 fps → 50 Hz, 29.97 fps → 59.94 Hz and 30 fps → 60 Hz.
+- **Playback badges** show video and audio playback modes separately, plus video FPS and display Hz.
+- **D-pad seeking** always uses the Trickplay seek bar, with thumbnails when Jellyfin provides them. Press the centre button once to pause or resume when the playback controls are hidden.
 
-- **ExoPlayer only.** Removed mpv and its settings, the player backend selector, external playback, and the **Play with** context-menu action. ExoPlayer settings are available directly.
-- **Optional server deinterlacing for SD video.** Enable **Settings → Advanced Settings → Playback → Transcode interlaced SD video** to request server-side video transcoding for sources Jellyfin reports as interlaced, up to 1024 × 576. The toggle defaults to off. Progressive SD follows the normal playback rules. Jellyfin controls the deinterlacing method and output frame rate.
-- **Separate video and audio badges.** The OSD shows each track’s playback mode beside the bottom-right controls. **Direct Play** means the file plays directly. **Original** means Jellyfin copied that track without re-encoding it, and **Transcoding** means Jellyfin re-encoded it. Video can also show **Remuxing** while details are pending. **Unconfirmed** indicates that the track status is unavailable.
-- **Video FPS and display refresh rate.** A third badge shows both rates together, for example `23.976 fps → 23.976 Hz`. The reading uses the active video format when available, with source metadata as a fallback for direct or copied video.
+### Server deinterlacing
 
-- **D-pad seeking always uses the Trickplay seek bar.** Thumbnails appear when Jellyfin supplies them.
-- Removed automatic display resolution switching. Refresh rate matching continues at the current display resolution.
-- Removed AV1 software decoding. Supported devices can still decode AV1 in hardware.
+Both options are off by default. Find them under **Settings → Advanced Settings → Playback**.
 
-### Browsing and settings
+| Setting | When to use it |
+| --- | --- |
+| **Auto-transcode mixed-cadence NTSC DVDs** | For devices such as the SHIELD that handle ordinary interlaced video well but struggle with certain DVD remuxes. Wholphin samples eligible 480-line MPEG-2 MKVs and requests server deinterlacing when it detects both soft pulldown and sustained interlaced sections. |
+| **Transcode interlaced SD video** | For devices such as the Mi Box where server deinterlacing is preferable for SD sources that Jellyfin reports as interlaced, up to 1024 × 576. |
 
-- The centre button toggles pause and play with one press while the playback controls are hidden.
-- Wholphin remembers the selected tab, prefers title logos when available and hides media management controls.
-- The screensaver applies no additional age-rating filter. Jellyfin account restrictions still apply.
-- Former experimental controls are available individually under **ExoPlayer** and **HDR formats** in Advanced Settings.
+Jellyfin controls the deinterlacing method and output FPS. For double-rate VAAPI BOB, configure your Jellyfin server accordingly.
 
-- Removed **More Like This** rows from detail screens and the recommendation requests that populated them.
-- Removed local and remote trailer buttons and playback, including trailer library browsing.
-- Removed **Recommended** library tabs and the **Random** button from library and favourites screens.
-- Removed theme music, music library browsing, music results from search, and the **Now Playing** music screen. Music items are skipped when building video playlists.
-- Removed audience, critic and age-rating displays from the browsing interface, along with rating-based filters and sorting. Removed the **Display Toggles** settings entry.
-- Removed the profile protection setting. Existing protected profiles can be cleared with one final PIN entry or Jellyfin sign-in.
-- **Opt-in crash reporting.** Enable it under **Settings → Advanced Settings → More** to be asked before sending an app crash report to your last connected Jellyfin server. Reports use the standard Wholphin format, including Logcat, shared preferences and the full stack trace. The setting defaults to off.
-- Disabled Seerr integration, including its settings, Discover navigation and request screens.
+## Interface and settings
 
-### Installation and updates
+- Video-focused browsing omits music, trailers, theme music, Seerr Discover, Recommended tabs, the Random button, More Like This rows, and rating displays and filters.
+- The app remembers the selected tab, prefers title logos when available, and hides media-management controls. The screensaver follows Jellyfin account restrictions.
+- ExoPlayer and HDR options are available directly in **Advanced Settings**. Optional crash reporting is available under **Advanced Settings → More** and asks before sending a report to the last connected Jellyfin server.
 
-- The Android launcher displays **Wholphin**. The release package ID is `com.github.damontecres.wholphin`.
-- GitHub Actions publishes signed Android TV APKs from `main` under versioned release tags. Releases include a universal APK and builds for ARM64, ARMv7 and x86-64. The workflow checks that the signing certificate matches the previous release.
-- The in-app updater automatically checks this repository’s latest stable release. The update URL is fixed and has no settings entry.
-- When Android requires install permission, the updater opens the system screen so you can allow Wholphin to install updates.
+## Install and update
 
-## Install on Android TV
+1. Download and open the signed APK on your Android TV device. The universal APK works across the supported architectures. Separate ARM64, ARMv7 and x86-64 APKs are also available.
+2. If Android prompts you, allow the app opening the APK to install it. Open Wholphin and sign in to Jellyfin.
 
-1. Download the universal APK from the [latest release](https://github.com/Fatal-Kode/Wholphin/releases/latest).
-2. Open it on your Android TV device. If prompted, allow the app you’re using to open the APK to install unknown apps.
-3. Open Wholphin and sign in to your Jellyfin server.
+The app automatically checks this fork’s latest stable release. If Android reports a signing conflict with another Wholphin installation, uninstall that copy before installing this fork. Uninstalling clears its local settings.
 
-If Android reports a signing conflict with an installed copy of Wholphin, uninstall that copy before installing this build. Uninstalling clears its local settings. Subsequent releases signed with the same key can update this build in place.
-
-## Licence
-
-See [LICENSE](LICENSE).
+[License](LICENSE)
