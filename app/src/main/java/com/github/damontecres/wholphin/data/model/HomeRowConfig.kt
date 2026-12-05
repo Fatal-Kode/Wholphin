@@ -11,9 +11,11 @@ import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.components.ViewOptionImageType
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import kotlinx.datetime.LocalDateTime
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
+import kotlinx.serialization.json.JsonNames
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.SortOrder
@@ -188,7 +190,10 @@ sealed interface HomeRowConfig {
      */
     @Serializable
     @SerialName("GetItems")
+    @OptIn(ExperimentalSerializationApi::class)
     data class GetItems(
+        @SerialName("name")
+        @JsonNames("title")
         override val title: String,
         val filter: HomeGetItemsFilter,
         override val viewOptions: HomeRowViewOptions = HomeRowViewOptions(),

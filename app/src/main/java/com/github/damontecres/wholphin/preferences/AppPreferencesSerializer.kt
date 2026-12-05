@@ -144,18 +144,6 @@ class AppPreferencesSerializer
                                             addItemTypes(BaseItemKind.SERIES.serialName)
                                         }.build()
 
-                                cardInterfacePreferences =
-                                    CardInterfacePreferences
-                                        .newBuilder()
-                                        .apply {
-                                            addAllWatchedIndicator(CardPreferences.ShowWatchIndicator.defaultValue)
-                                            addAllWatchedProgress(CardPreferences.ShowWatchIndicator.defaultValue)
-                                            favoriteIndicator = CardPreferences.ShowFavoritesIndicator.defaultValue
-                                            unwatchedCount = CardPreferences.ShowUnwatchedCount.defaultValue
-                                            episodeEpisodeNumber = CardPreferences.ShowEpisodeNumber.defaultValue
-                                            episodeSeasonNumber = CardPreferences.ShowSeasonNumber.defaultValue
-                                            versionsIndicator = CardPreferences.ShowVersions.defaultValue
-                                        }.build()
                             }.build()
 
                     advancedPreferences =
@@ -214,6 +202,19 @@ class AppPreferencesSerializer
         ) = t.writeTo(output)
     }
 
+private fun defaultCardPreferences(): CardInterfacePreferences =
+    CardInterfacePreferences
+        .newBuilder()
+        .apply {
+            addAllWatchedIndicator(CardPreferences.ShowWatchIndicator.defaultValue)
+            addAllWatchedProgress(CardPreferences.ShowWatchProgress.defaultValue)
+            favoriteIndicator = CardPreferences.ShowFavoritesIndicator.defaultValue
+            unwatchedCount = CardPreferences.ShowUnwatchedCount.defaultValue
+            episodeEpisodeNumber = CardPreferences.ShowEpisodeNumber.defaultValue
+            episodeSeasonNumber = CardPreferences.ShowSeasonNumber.defaultValue
+            versionsIndicator = CardPreferences.ShowVersions.defaultValue
+        }.build()
+
 private fun AppPreferences.withFixedOptions(): AppPreferences {
     val oldExperimentalPreferences = experimentalPreferences
     return update {
@@ -223,6 +224,9 @@ private fun AppPreferences.withFixedOptions(): AppPreferences {
             rememberSelectedTab = true
             showLogos = true
             enableMediaManagement = false
+            if (!hasCardInterfacePreferences()) {
+                cardInterfacePreferences = defaultCardPreferences()
+            }
             screensaverPreference = screensaverPreference.toBuilder()
                 .setMaxAgeFilter(ScreensaverPreference.DEFAULT_MAX_AGE)
                 .build()

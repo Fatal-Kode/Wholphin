@@ -31,6 +31,7 @@ import androidx.tv.material3.ListItem
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.filter.filterOptionsFor
+import com.github.damontecres.wholphin.data.model.GetItemsFilterOverride
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
 import com.github.damontecres.wholphin.preferences.AppChoicePreference
@@ -213,55 +214,57 @@ private fun LazyListScope.addAdditionalConfig(
                     )
                 }
             }
-            item {
-                val sortOptions = rememberSortOptions(library?.collectionType)
-                val sortAndDirection =
-                    remember(config) {
-                        config.sort ?: SortAndDirection(
-                            ItemSortBy.DEFAULT,
-                            SortOrder.ASCENDING,
-                        )
-                    }
-                var showDialog by remember { mutableStateOf(false) }
-                ListItem(
-                    selected = false,
-                    onClick = { showDialog = true },
-                    headlineContent = {
-                        PreferenceTitle(stringResource(R.string.sort))
-                    },
-                    supportingContent = {
-                        Text(
-                            text = sortAndDirection.toAnnotatedString(),
-                        )
-                    },
-                )
-                if (showDialog) {
-                    BasicDialog(
-                        onDismissRequest = { showDialog = false },
-                        properties = DialogProperties(usePlatformDefaultWidth = false),
-                        elevation = 5.dp,
-                    ) {
-                        val dialogWindowProvider = LocalView.current.parent as? DialogWindowProvider
-                        dialogWindowProvider?.window?.let { window ->
-                            window.setGravity(Gravity.START)
+            if (config.filter.override != GetItemsFilterOverride.PERSON) {
+                item {
+                    val sortOptions = rememberSortOptions(library?.collectionType)
+                    val sortAndDirection =
+                        remember(config) {
+                            config.sort ?: SortAndDirection(
+                                ItemSortBy.DEFAULT,
+                                SortOrder.ASCENDING,
+                            )
                         }
-                        ByParentSortDialogContent(
-                            current = sortAndDirection,
-                            sortOptions = sortOptions,
-                            onClick = {
-                                val newSort =
-                                    if (config.sort?.sort == it) {
-                                        config.sort.flip()
-                                    } else if (it == ItemSortBy.DEFAULT) {
-                                        null
-                                    } else {
-                                        SortAndDirection(it, SortOrder.ASCENDING)
-                                    }
-                                onConfigChange.invoke(config.copy(sort = newSort))
-                                showDialog = false
-                            },
-                            modifier = Modifier.width(320.dp),
-                        )
+                    var showDialog by remember { mutableStateOf(false) }
+                    ListItem(
+                        selected = false,
+                        onClick = { showDialog = true },
+                        headlineContent = {
+                            PreferenceTitle(stringResource(R.string.sort))
+                        },
+                        supportingContent = {
+                            Text(
+                                text = sortAndDirection.toAnnotatedString(),
+                            )
+                        },
+                    )
+                    if (showDialog) {
+                        BasicDialog(
+                            onDismissRequest = { showDialog = false },
+                            properties = DialogProperties(usePlatformDefaultWidth = false),
+                            elevation = 5.dp,
+                        ) {
+                            val dialogWindowProvider = LocalView.current.parent as? DialogWindowProvider
+                            dialogWindowProvider?.window?.let { window ->
+                                window.setGravity(Gravity.START)
+                            }
+                            ByParentSortDialogContent(
+                                current = sortAndDirection,
+                                sortOptions = sortOptions,
+                                onClick = {
+                                    val newSort =
+                                        if (config.sort?.sort == it) {
+                                            config.sort.flip()
+                                        } else if (it == ItemSortBy.DEFAULT) {
+                                            null
+                                        } else {
+                                            SortAndDirection(it, SortOrder.ASCENDING)
+                                        }
+                                    onConfigChange.invoke(config.copy(sort = newSort))
+                                    showDialog = false
+                                },
+                                modifier = Modifier.width(320.dp),
+                            )
+                        }
                     }
                 }
             }

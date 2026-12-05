@@ -128,6 +128,19 @@ class TestHomeRowSamples {
     }
 
     @Test
+    fun `GetItems accepts both saved title keys`() {
+        val row = SAMPLES.filterIsInstance<HomeRowConfig.GetItems>().single()
+        val encoded = Json.encodeToString<HomeRowConfig>(row)
+
+        Assert.assertTrue(encoded.contains("\"name\":"))
+        Assert.assertEquals(row, Json.decodeFromString<HomeRowConfig>(encoded))
+        Assert.assertEquals(
+            row,
+            Json.decodeFromString<HomeRowConfig>(encoded.replaceFirst("\"name\":", "\"title\":")),
+        )
+    }
+
+    @Test
     fun `Parse list of rows with an unknown type`() {
         val service =
             HomeSettingsService(
