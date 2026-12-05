@@ -66,15 +66,6 @@ class AppPreferencesSerializer
                                             assPlaybackMode =
                                                 AppPreference.AssSubtitleMode.defaultValue
                                         }.build()
-
-                                mpvOptions =
-                                    MpvOptions
-                                        .newBuilder()
-                                        .apply {
-                                            enableHardwareDecoding =
-                                                AppPreference.MpvHardwareDecoding.defaultValue
-                                            useGpuNext = AppPreference.MpvGpuNext.defaultValue
-                                        }.build()
                             }.build()
                     homePagePreferences =
                         HomePagePreferences
@@ -202,18 +193,23 @@ class AppPreferencesSerializer
         ) = t.writeTo(output)
     }
 
-private fun defaultCardPreferences(): CardInterfacePreferences =
-    CardInterfacePreferences
+private fun defaultCardPreferences(): CardInterfacePreferences {
+    val videoCards = listOf(
+        WatchedIndicatorType.MOVIE,
+        WatchedIndicatorType.EPISODE,
+        WatchedIndicatorType.TV_SHOW,
+        WatchedIndicatorType.TV_SEASON,
+    )
+    return CardInterfacePreferences
         .newBuilder()
-        .apply {
-            addAllWatchedIndicator(CardPreferences.ShowWatchIndicator.defaultValue)
-            addAllWatchedProgress(CardPreferences.ShowWatchProgress.defaultValue)
-            favoriteIndicator = CardPreferences.ShowFavoritesIndicator.defaultValue
-            unwatchedCount = CardPreferences.ShowUnwatchedCount.defaultValue
-            episodeEpisodeNumber = CardPreferences.ShowEpisodeNumber.defaultValue
-            episodeSeasonNumber = CardPreferences.ShowSeasonNumber.defaultValue
-            versionsIndicator = CardPreferences.ShowVersions.defaultValue
-        }.build()
+        .addAllWatchedIndicator(videoCards)
+        .addAllWatchedProgress(videoCards)
+        .setFavoriteIndicator(true)
+        .setUnwatchedCount(true)
+        .setEpisodeEpisodeNumber(true)
+        .setVersionsIndicator(true)
+        .build()
+}
 
 private fun AppPreferences.withFixedOptions(): AppPreferences {
     val oldExperimentalPreferences = experimentalPreferences
@@ -250,11 +246,6 @@ inline fun AppPreferences.updatePlaybackPreferences(block: PlaybackPreferences.B
 inline fun AppPreferences.updatePlaybackOverrides(block: PlaybackOverrides.Builder.() -> Unit): AppPreferences =
     updatePlaybackPreferences {
         overrides = overrides.toBuilder().apply(block).build()
-    }
-
-inline fun AppPreferences.updateMpvOptions(block: MpvOptions.Builder.() -> Unit): AppPreferences =
-    updatePlaybackPreferences {
-        mpvOptions = mpvOptions.toBuilder().apply(block).build()
     }
 
 inline fun AppPreferences.updateHomePagePreferences(block: HomePagePreferences.Builder.() -> Unit): AppPreferences =
@@ -306,9 +297,6 @@ inline fun AppPreferences.updateExperimentalPreferences(block: ExperimentalPrefe
     update {
         experimentalPreferences = experimentalPreferences.toBuilder().apply(block).build()
     }
-
-inline fun CardInterfacePreferences.update(block: CardInterfacePreferences.Builder.() -> Unit): CardInterfacePreferences =
-    toBuilder().apply(block).build()
 
 fun SubtitlePreferences.Builder.resetSubtitles() {
     fontSize = SubtitleSettings.FontSize.defaultValue.toInt()

@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -14,12 +13,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -52,7 +49,6 @@ import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.ExoPlayerPreferences
 import com.github.damontecres.wholphin.preferences.HdrFormatPreferences
-import com.github.damontecres.wholphin.preferences.MpvPreferences
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.ScreensaverPreference
 import com.github.damontecres.wholphin.preferences.SkipSegmentPreferences
@@ -60,7 +56,6 @@ import com.github.damontecres.wholphin.preferences.advancedPreferences
 import com.github.damontecres.wholphin.preferences.basicPreferences
 import com.github.damontecres.wholphin.preferences.lazyListWrapScrolling
 import com.github.damontecres.wholphin.preferences.screensaverPreferences
-import com.github.damontecres.wholphin.preferences.updatePlaybackOverrides
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.services.Release
 import com.github.damontecres.wholphin.services.SeerrConnectionStatus
@@ -69,7 +64,6 @@ import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.components.ScrollableDialog
 import com.github.damontecres.wholphin.ui.ifElse
-import com.github.damontecres.wholphin.ui.indexOfFirstOrNull
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.playOnClickSound
 import com.github.damontecres.wholphin.ui.playSoundOnFocus
@@ -85,8 +79,6 @@ import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.LoadingState
-import com.github.damontecres.wholphin.util.profile.AvcLevel
-import com.github.damontecres.wholphin.util.profile.HevcLevel
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.Locale
@@ -114,7 +106,6 @@ fun PreferencesContent(
     val currentUser by viewModel.currentUser.collectAsState()
     var showPinFlow by remember { mutableStateOf(false) }
     var showVersionDialog by remember { mutableStateOf(false) }
-    val players by viewModel.externalPlayers.collectAsState()
     val serverSupported by viewModel.serverSupported.collectAsState()
     val serverVersionMessage =
         remember(resources, serverSupported) {
@@ -163,7 +154,6 @@ fun PreferencesContent(
             PreferenceScreenOption.EXPERIMENTAL,
             -> advancedPreferences
             PreferenceScreenOption.EXO_PLAYER -> ExoPlayerPreferences
-            PreferenceScreenOption.MPV -> MpvPreferences
             PreferenceScreenOption.SCREENSAVER -> screensaverPreferences
             PreferenceScreenOption.SKIP_SEGMENTS -> SkipSegmentPreferences
             PreferenceScreenOption.HDR_FORMATS -> HdrFormatPreferences
@@ -175,7 +165,6 @@ fun PreferencesContent(
             PreferenceScreenOption.EXPERIMENTAL,
             -> R.string.advanced_settings
             PreferenceScreenOption.EXO_PLAYER -> R.string.exoplayer_options
-            PreferenceScreenOption.MPV -> R.string.mpv_options
             PreferenceScreenOption.SCREENSAVER -> R.string.screensaver_settings
             PreferenceScreenOption.SKIP_SEGMENTS -> R.string.skip_behavior
             PreferenceScreenOption.HDR_FORMATS -> R.string.hdr_formats
@@ -553,47 +542,6 @@ fun PreferencesContent(
                                     )
                                 }
 
-                                AppPreference.ExternalPlayerApp -> {
-                                    val value = pref.getter.invoke(preferences).toString()
-                                    val selectedIndex =
-                                        remember(value, players) {
-                                            players.indexOfFirstOrNull { it.identifier == value }
-                                        } ?: 0
-                                    ChoicePreference(
-                                        title = stringResource(pref.title),
-                                        summary = players[selectedIndex].name,
-                                        interactionSource = interactionSource,
-                                        possibleValues = players,
-                                        selectedIndex = selectedIndex,
-                                        onValueChange = { index ->
-                                            scope.launch(ExceptionHandler()) {
-                                                val newValue =
-                                                    players.getOrNull(index)?.identifier ?: ""
-                                                preferences =
-                                                    viewModel.preferenceDataStore.updateData { prefs ->
-                                                        pref.setter.invoke(prefs, newValue)
-                                                    }
-                                            }
-                                        },
-                                        valueDisplay = { index, item ->
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                if (item.icon != null) {
-                                                    Image(
-                                                        bitmap = item.icon,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.width(40.dp),
-                                                    )
-                                                }
-                                                Text(item.name)
-                                            }
-                                        },
-                                        modifier = focusModifier,
-                                    )
-                                }
-
                                 AppPreference.UserInterfaceLanguage -> {
                                     val locale =
                                         remember(currentUser?.uiLanguage) {
@@ -609,46 +557,6 @@ fun PreferencesContent(
                                         summary = locale.getDisplayName(locale),
                                         onLongClick = null,
                                         interactionSource = interactionSource,
-                                    )
-                                }
-
-                                AppPreference.AvcLevelOverride -> {
-                                    ChooseLevelPreference(
-                                        title = stringResource(pref.title),
-                                        preferences = preferences,
-                                        possibleValues = R.array.avc_levels,
-                                        entries = AvcLevel.entries,
-                                        detected = viewModel.detectedAvcLevel,
-                                        getter = { it.avcLevel },
-                                        onValueChange = { newValue ->
-                                            viewModel.preferenceDataStore.updateData { prefs ->
-                                                prefs.updatePlaybackOverrides {
-                                                    avcLevel = newValue.level
-                                                }
-                                            }
-                                        },
-                                        interactionSource = interactionSource,
-                                        modifier = focusModifier,
-                                    )
-                                }
-
-                                AppPreference.HevcLevelOverride -> {
-                                    ChooseLevelPreference(
-                                        title = stringResource(pref.title),
-                                        preferences = preferences,
-                                        possibleValues = R.array.hevc_levels,
-                                        entries = HevcLevel.entries,
-                                        detected = viewModel.detectedHevcLevel,
-                                        getter = { it.hevcLevel },
-                                        onValueChange = { newValue ->
-                                            viewModel.preferenceDataStore.updateData { prefs ->
-                                                prefs.updatePlaybackOverrides {
-                                                    hevcLevel = newValue.level
-                                                }
-                                            }
-                                        },
-                                        interactionSource = interactionSource,
-                                        modifier = focusModifier,
                                     )
                                 }
 
@@ -793,7 +701,6 @@ fun PreferencesPage(
             PreferenceScreenOption.BASIC,
             PreferenceScreenOption.ADVANCED,
             PreferenceScreenOption.EXO_PLAYER,
-            PreferenceScreenOption.MPV,
             PreferenceScreenOption.SCREENSAVER,
             PreferenceScreenOption.SKIP_SEGMENTS,
             PreferenceScreenOption.EXPERIMENTAL,

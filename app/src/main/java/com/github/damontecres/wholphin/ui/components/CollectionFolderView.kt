@@ -1001,7 +1001,7 @@ fun CollectionFolderViewContent(
                         listIsNotEmpty = state.items.successValue?.isNotEmpty() == true,
                         showHeader = showHeader || state.items !is DataLoadingState.Success,
                         showTitle = showTitle,
-                        playEnabled = playEnabled,
+                        playEnabled = playEnabled && item?.type != BaseItemKind.COLLECTION_FOLDER,
                         title = title,
                         sortAndDirection = state.sortAndDirection,
                         onSortChange = {

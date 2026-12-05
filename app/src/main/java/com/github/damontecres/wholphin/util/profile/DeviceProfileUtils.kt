@@ -16,7 +16,6 @@ import org.jellyfin.sdk.model.api.ProfileConditionValue
 import org.jellyfin.sdk.model.api.SubtitleDeliveryMethod
 import org.jellyfin.sdk.model.deviceprofile.DeviceProfileBuilder
 import org.jellyfin.sdk.model.deviceprofile.buildDeviceProfile
-import kotlin.enums.EnumEntries
 
 private val downmixSupportedAudioCodecs =
     arrayOf(
@@ -102,21 +101,18 @@ fun createDeviceProfile(
 
     val supportsHevc = mediaTest.supportsHevc()
     val supportsHevcMain10 = mediaTest.supportsHevcMain10()
-    val hevcLevelOverride = level(HevcLevel.entries, overrides.hevcLevel)
-    val hevcMainLevel = hevcLevelOverride ?: mediaTest.getHevcMainLevel()
-    val hevcMain10Level = hevcLevelOverride ?: mediaTest.getHevcMain10Level()
+    val hevcMainLevel = mediaTest.getHevcMainLevel()
+    val hevcMain10Level = mediaTest.getHevcMain10Level()
 
     val supportsAVC = mediaTest.supportsAVC()
     val supportsAVCHigh10 = mediaTest.supportsAVCHigh10() || supportsHi10P52
-    val avcLevelOverride = level(AvcLevel.entries, overrides.avcLevel)
-    val avcMainLevel = avcLevelOverride ?: mediaTest.getAVCMainLevel()
+    val avcMainLevel = mediaTest.getAVCMainLevel()
     val avcHigh10Level =
-        avcLevelOverride
-            ?: if (supportsHi10P52) {
-                MediaCodecInfo.CodecProfileLevel.AVCLevel52
-            } else {
-                mediaTest.getAVCHigh10Level()
-            }
+        if (supportsHi10P52) {
+            MediaCodecInfo.CodecProfileLevel.AVCLevel52
+        } else {
+            mediaTest.getAVCHigh10Level()
+        }
     val supportsAV1 = mediaTest.supportsAV1()
     val supportsAV1Main10 = mediaTest.supportsAV1Main10()
     val supportsVC1 = mediaTest.supportsVc1()
@@ -642,8 +638,3 @@ fun DeviceProfileBuilder.subtitleProfile(
     if (hls) subtitleProfile(format, SubtitleDeliveryMethod.HLS)
     if (encode) subtitleProfile(format, SubtitleDeliveryMethod.ENCODE)
 }
-
-private fun <E> level(
-    entries: EnumEntries<E>,
-    level: Int,
-): Int? where E : Enum<E>, E : ProfileLevel = entries.firstOrNull { it.level == level }?.level

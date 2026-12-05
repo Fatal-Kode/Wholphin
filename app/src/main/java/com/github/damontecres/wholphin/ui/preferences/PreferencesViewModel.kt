@@ -1,17 +1,8 @@
 package com.github.damontecres.wholphin.ui.preferences
 
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
-import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.JellyfinUser
@@ -19,7 +10,6 @@ import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.resetSubtitles
 import com.github.damontecres.wholphin.preferences.updateSubtitlePreferences
 import com.github.damontecres.wholphin.services.BackdropService
-import com.github.damontecres.wholphin.services.DeviceProfileService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.Release
 import com.github.damontecres.wholphin.services.ScreensaverService
@@ -31,10 +21,7 @@ import com.github.damontecres.wholphin.ui.setup.ServerVersionSupported
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.LoadingState
-import com.github.damontecres.wholphin.util.profile.AvcLevel
-import com.github.damontecres.wholphin.util.profile.HevcLevel
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -49,7 +36,6 @@ import javax.inject.Inject
 class PreferencesViewModel
     @Inject
     constructor(
-        @param:ApplicationContext private val context: Context,
         private val api: ApiClient,
         val preferenceDataStore: DataStore<AppPreferences>,
         val navigationManager: NavigationManager,
@@ -59,7 +45,6 @@ class PreferencesViewModel
         private val seerrServerRepository: SeerrServerRepository,
         private val updateChecker: UpdateChecker,
         private val serverReportService: ServerReportService,
-        private val deviceProfileService: DeviceProfileService,
     ) : ViewModel() {
         val currentUser =
             serverRepository.currentUserFlow.stateIn(
@@ -76,22 +61,10 @@ class PreferencesViewModel
 
         val seerrConnection = seerrServerRepository.connection
 
-        val detectedAvcLevel =
-            deviceProfileService.mediaCodecCapabilitiesTest.getAVCMainLevel().let { level ->
-                AvcLevel.entries.firstOrNull { it.level == level } ?: AvcLevel.entries.first()
-            }
-
-        val detectedHevcLevel =
-            deviceProfileService.mediaCodecCapabilitiesTest.getHevcMainLevel().let { level ->
-                HevcLevel.entries.firstOrNull { it.level == level } ?: HevcLevel.entries.first()
-            }
-
         private val _quickConnectStatus = MutableStateFlow<LoadingState>(LoadingState.Pending)
         val quickConnectStatus: StateFlow<LoadingState> = _quickConnectStatus
 
         val releaseNotes = MutableStateFlow<DataLoadingState<Release>>(DataLoadingState.Pending)
-
-        val externalPlayers = MutableStateFlow<List<ExternalPlayerApp>>(emptyList())
 
         val serverSupported =
             serverRepository.currentServerFlow
@@ -109,23 +82,6 @@ class PreferencesViewModel
                     SharingStarted.Eagerly,
                     null to ServerVersionSupported.SUPPORTED,
                 )
-
-        init {
-            viewModelScope.launchIO {
-                val fakeIntent =
-                    Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType("https://damontecres.com/video.mp4".toUri(), "video/*")
-                    }
-                val externalPlayers = getExternalPlayers(context)
-                val systemDefault =
-                    ExternalPlayerApp(
-                        name = context.getString(R.string.system_default),
-                        icon = null,
-                        identifier = "",
-                    )
-                this@PreferencesViewModel.externalPlayers.update { listOf(systemDefault) + externalPlayers }
-            }
-        }
 
         fun sendAppLogs() {
             viewModelScope.launchIO { serverReportService.sendAppLogs() }
@@ -206,37 +162,3 @@ class PreferencesViewModel
             }
         }
     }
-
-data class ExternalPlayerApp(
-    val name: String,
-    val icon: ImageBitmap?,
-    val identifier: String,
-)
-
-fun getExternalPlayers(context: Context): List<ExternalPlayerApp> {
-    val fakeIntent =
-        Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType("https://damontecres.com/video.mp4".toUri(), "video/*")
-        }
-    val externalPlayers =
-        context.packageManager
-            .queryIntentActivities(fakeIntent, PackageManager.MATCH_ALL)
-            .filter { it.priority >= 0 }
-            .map {
-                val component =
-                    ComponentName(
-                        it.activityInfo.packageName,
-                        it.activityInfo.name,
-                    )
-                ExternalPlayerApp(
-                    name = it.loadLabel(context.packageManager).toString(),
-                    icon =
-                        it
-                            .loadIcon(context.packageManager)
-                            .toBitmap()
-                            .asImageBitmap(),
-                    identifier = component.flattenToString(),
-                )
-            }
-    return externalPlayers
-}

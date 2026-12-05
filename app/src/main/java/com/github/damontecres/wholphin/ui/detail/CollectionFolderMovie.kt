@@ -80,7 +80,7 @@ fun CollectionFolderMovie(
                     positionCallback = { columns, position ->
                         showHeader = position < columns
                     },
-                    playEnabled = true,
+                    playEnabled = false,
                     focusRequesterOnEmpty = tabDetails.tabFocusRequester,
                 )
             }

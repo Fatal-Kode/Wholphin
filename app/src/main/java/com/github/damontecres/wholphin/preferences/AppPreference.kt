@@ -533,16 +533,6 @@ sealed interface AppPreference<Pref, T> {
                 valueToIndex = { if (it != HdrOverrideMode.UNRECOGNIZED) it.number else 0 },
             )
 
-        val AvcLevelOverride =
-            AppClickablePreference<AppPreferences>(
-                title = R.string.avc_level,
-            )
-
-        val HevcLevelOverride =
-            AppClickablePreference<AppPreferences>(
-                title = R.string.hevc_level,
-            )
-
         val CinemaMode =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.cinema_mode,
@@ -835,12 +825,6 @@ sealed interface AppPreference<Pref, T> {
                 summaryOff = R.string.disabled,
             )
 
-        val CardInterface =
-            AppDestinationPreference<AppPreferences>(
-                title = R.string.card_customization,
-                destination = Destination.CardSettings,
-            )
-
         val RefreshRateSwitching =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.refresh_rate_switching,
@@ -869,62 +853,16 @@ sealed interface AppPreference<Pref, T> {
                 valueToIndex = { if (it != PlayerBackend.UNRECOGNIZED) it.number else PlayerBackend.EXO_PLAYER.number },
             )
 
-        val ExternalPlayerApp =
-            AppStringPreference<AppPreferences>(
-                title = R.string.external_player,
-                defaultValue = "",
-                getter = { it.playbackPreferences.externalPlayer },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackPreferences { externalPlayer = value }
-                },
-                summary = null,
-            )
-
         val ExoPlayerSettings =
             AppDestinationPreference<AppPreferences>(
                 title = R.string.exoplayer_options,
                 destination = Destination.Settings(PreferenceScreenOption.EXO_PLAYER),
             )
 
-        val MpvSettings =
-            AppDestinationPreference<AppPreferences>(
-                title = R.string.mpv_options,
-                destination = Destination.Settings(PreferenceScreenOption.MPV),
-            )
-
         val HdrFormatSettings =
             AppDestinationPreference<AppPreferences>(
                 title = R.string.hdr_formats,
                 destination = Destination.Settings(PreferenceScreenOption.HDR_FORMATS),
-            )
-
-        val MpvHardwareDecoding =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.mpv_hardware_decoding,
-                defaultValue = true,
-                getter = { it.playbackPreferences.mpvOptions.enableHardwareDecoding },
-                setter = { prefs, value ->
-                    prefs.updateMpvOptions { enableHardwareDecoding = value }
-                },
-                summary = R.string.disable_if_crash,
-            )
-
-        val MpvGpuNext =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.mpv_use_gpu_next,
-                defaultValue = false,
-                getter = { it.playbackPreferences.mpvOptions.useGpuNext },
-                setter = { prefs, value ->
-                    prefs.updateMpvOptions { useGpuNext = value }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
-            )
-
-        val MpvConfFile =
-            AppClickablePreference<AppPreferences>(
-                title = R.string.mpv_conf,
-                summary = null,
             )
 
         val DebugLogging =
@@ -1098,7 +1036,6 @@ val basicPreferences =
                     AppPreference.SignInAuto,
 
                     AppPreference.SubtitleStyle,
-                    AppPreference.CardInterface,
                     AppPreference.ThemeColors,
                     AppPreference.ScreensaverSettings,
                 ),
@@ -1163,8 +1100,6 @@ private val ExoPlayerSettings =
         AppPreference.AssSubtitleMode,
         AppPreference.DirectPlayPgs,
         AppPreference.HdrFormatSettings,
-        AppPreference.AvcLevelOverride,
-        AppPreference.HevcLevelOverride,
     )
 
 private val HdrFormatSettings =
@@ -1192,21 +1127,6 @@ val HdrFormatPreferences =
         PreferenceGroup(
             title = R.string.hdr_formats,
             preferences = HdrFormatSettings,
-        ),
-    )
-
-private val MpvSettings =
-    listOf(
-        AppPreference.MpvHardwareDecoding,
-        AppPreference.MpvGpuNext,
-        AppPreference.MpvConfFile,
-    )
-
-val MpvPreferences =
-    listOf(
-        PreferenceGroup(
-            title = R.string.mpv_options,
-            preferences = MpvSettings,
         ),
     )
 

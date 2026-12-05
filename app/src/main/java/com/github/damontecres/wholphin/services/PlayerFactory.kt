@@ -84,11 +84,11 @@ class PlayerFactory
             var assHandler: AssHandler? = null
             val newPlayer =
                 when (backend) {
-                    PlayerBackend.EXO_PLAYER,
-                    PlayerBackend.UNRECOGNIZED,
-                    PlayerBackend.PREFER_MPV,
-                    PlayerBackend.MPV,
-                    -> {
+                    PlayerBackend.EXTERNAL_PLAYER -> {
+                        throw IllegalArgumentException("Cannot create a player for external playback")
+                    }
+
+                    else -> {
                         val extensions = prefs.overrides.mediaExtensionsEnabled
                         val useLibAss =
                             prefs.overrides.assPlaybackMode == AssPlaybackMode.ASS_LIBASS
@@ -182,10 +182,6 @@ class PlayerFactory
                                     )
                                 }
                             }
-                    }
-
-                    PlayerBackend.EXTERNAL_PLAYER -> {
-                        throw IllegalArgumentException("Cannot create a player for external playback")
                     }
                 }
             currentPlayer = newPlayer

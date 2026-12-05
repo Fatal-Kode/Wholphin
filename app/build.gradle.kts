@@ -194,7 +194,7 @@ configure<ApplicationExtension> {
     }
     packaging {
         jniLibs {
-            // Work around because libass-android & wholphin-mpv both (incorrectly) package libc++_shared.so
+            // Some native dependencies package their own copy of libc++_shared.so.
             pickFirsts += "lib/*/libc++_shared.so"
         }
     }
