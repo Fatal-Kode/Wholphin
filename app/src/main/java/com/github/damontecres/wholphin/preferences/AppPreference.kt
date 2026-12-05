@@ -533,6 +533,16 @@ sealed interface AppPreference<Pref, T> {
                 valueToIndex = { if (it != HdrOverrideMode.UNRECOGNIZED) it.number else 0 },
             )
 
+        val AvcLevelOverride =
+            AppClickablePreference<AppPreferences>(
+                title = R.string.avc_level,
+            )
+
+        val HevcLevelOverride =
+            AppClickablePreference<AppPreferences>(
+                title = R.string.hevc_level,
+            )
+
         val CinemaMode =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.cinema_mode,
@@ -825,6 +835,12 @@ sealed interface AppPreference<Pref, T> {
                 summaryOff = R.string.disabled,
             )
 
+        val CardInterface =
+            AppDestinationPreference<AppPreferences>(
+                title = R.string.card_customization,
+                destination = Destination.CardSettings,
+            )
+
         val RefreshRateSwitching =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.refresh_rate_switching,
@@ -1082,6 +1098,7 @@ val basicPreferences =
                     AppPreference.SignInAuto,
 
                     AppPreference.SubtitleStyle,
+                    AppPreference.CardInterface,
                     AppPreference.ThemeColors,
                     AppPreference.ScreensaverSettings,
                 ),
@@ -1146,6 +1163,8 @@ private val ExoPlayerSettings =
         AppPreference.AssSubtitleMode,
         AppPreference.DirectPlayPgs,
         AppPreference.HdrFormatSettings,
+        AppPreference.AvcLevelOverride,
+        AppPreference.HevcLevelOverride,
     )
 
 private val HdrFormatSettings =

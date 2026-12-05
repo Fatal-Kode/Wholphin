@@ -54,12 +54,9 @@ val gitDescribe =
 
 kotlin {
     compilerOptions {
-        languageVersion = org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_3
+        languageVersion = org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_4
         jvmTarget = JvmTarget.JVM_11
         javaParameters = true
-
-        // Workaround for https://github.com/google/ksp/issues/2964
-        moduleName = "${project.group}_${project.name}"
     }
 }
 
@@ -67,7 +64,12 @@ private fun Provider<String>.getInt() = get().toInt()
 
 configure<ApplicationExtension> {
     namespace = "com.github.damontecres.wholphin"
-    compileSdk = libs.versions.compileSdk.getInt()
+    compileSdk {
+        version =
+            release(libs.versions.compileSdk.getInt()) {
+                minorApiLevel = libs.versions.compileSdkMinor.getInt()
+            }
+    }
 
     defaultConfig {
         applicationId = "com.github.damontecres.wholphin"
@@ -399,6 +401,7 @@ dependencies {
     testImplementation(libs.androidx.core.testing)
     testImplementation(libs.robolectric)
     testImplementation(libs.hilt.android.testing)
+    kspTest(libs.hilt.android.compiler)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.mockk.android)
