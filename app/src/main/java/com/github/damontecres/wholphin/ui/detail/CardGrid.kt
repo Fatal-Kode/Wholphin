@@ -118,6 +118,7 @@ fun <T : CardGridItem> CardGrid(
     spacing: Dp = 16.dp,
     bringIntoViewSpec: BringIntoViewSpec = LocalBringIntoViewSpec.current,
     fixedCardWidth: Dp? = null,
+    horizontalSpacing: Dp = spacing,
 ) {
     val startPosition =
         remember(initialPosition, pager.size) {
@@ -319,7 +320,7 @@ fun <T : CardGridItem> CardGrid(
                 CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
                     LazyVerticalGrid(
                         columns = fixedCardWidth?.let { GridCells.FixedSize(it) } ?: GridCells.Fixed(columns),
-                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                        horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
                         verticalArrangement = Arrangement.spacedBy(spacing),
                         state = gridState,
                         contentPadding = PaddingValues(vertical = 16.dp),
@@ -336,7 +337,7 @@ fun <T : CardGridItem> CardGrid(
                                     }
                                 }.onLayoutRectChanged(0, 0) {
                                     val width = it.width
-                                    val spacingPx = with(density) { spacing.toPx() }
+                                    val spacingPx = with(density) { horizontalSpacing.toPx() }
                                     val cardWidth =
                                         ceil((width - (spacingPx * (columns - 1))) / columns)
                                     cardWidthPx = cardWidth.toInt()

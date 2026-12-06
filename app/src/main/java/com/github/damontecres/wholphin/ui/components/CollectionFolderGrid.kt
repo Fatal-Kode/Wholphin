@@ -71,24 +71,33 @@ fun CollectionFolderViewScope.CollectionFolderGrid(
     fixedPosters: Boolean = false,
 ) {
     BoxWithConstraints(modifier = modifier) {
+        val density = LocalDensity.current
         val spacing = viewOptions.spacing.dp
         val width = (maxWidth - cardGridAlphabetWidth).coerceAtLeast(1.dp)
         val posterWidth = Cards.posterWidth.coerceAtMost(width)
         val columns =
             if (fixedPosters) {
-                with(LocalDensity.current) {
+                with(density) {
                     ((width.roundToPx() + spacing.roundToPx()) /
                         (posterWidth.roundToPx() + spacing.roundToPx())).coerceAtLeast(1)
                 }
             } else {
                 viewOptions.columns
             }
+        val horizontalSpacing =
+            if (fixedPosters && columns > 1) {
+                // Spread the extra space across the row while keeping the poster width fixed.
+                with(density) {
+                    ((width.roundToPx() - columns * posterWidth.roundToPx()) / (columns - 1)).toDp()
+                }
+            } else {
+                spacing
+            }
         Column(
             verticalArrangement = Arrangement.spacedBy(0.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
-            val density = LocalDensity.current
             AnimatedVisibility(viewOptions.showDetails) {
                 HomePageHeader(
                     item = focusedItem,
@@ -117,6 +126,7 @@ fun CollectionFolderViewScope.CollectionFolderGrid(
                 },
                 columns = columns,
                 spacing = spacing,
+                horizontalSpacing = horizontalSpacing,
                 fixedCardWidth = posterWidth.takeIf { fixedPosters },
                 bringIntoViewSpec =
                     remember(viewOptions, density) {
