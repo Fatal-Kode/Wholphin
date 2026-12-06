@@ -11,7 +11,9 @@ import com.github.damontecres.wholphin.data.model.ServerUserConfig
 import com.github.damontecres.wholphin.data.model.createGenreDestination
 import com.github.damontecres.wholphin.data.model.createStudioDestination
 import com.github.damontecres.wholphin.preferences.HomePagePreferences
+import com.github.damontecres.wholphin.preferences.PrefContentScale
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
+import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.HomeItemFields
 import com.github.damontecres.wholphin.ui.ProgramItemFields
 import com.github.damontecres.wholphin.ui.components.getGenreImageMap
@@ -282,13 +284,16 @@ class HomeDataService
 
                 is HomeRowConfig.RecentlyAdded -> {
                     val library = libraries.firstOrNull { it.itemId == row.parentId }
+                    val episodeRow = library?.collectionType == CollectionType.TVSHOWS
+                    val viewOptions = if (episodeRow) recentEpisodeViewOptions else row.viewOptions
                     val title = getRecentlyAddedTitle(library?.name)
                     val request =
                         GetLatestMediaRequest(
                             fields = library.itemFields,
                             imageTypeLimit = 1,
                             parentId = row.parentId,
-                            groupItems = true,
+                            includeItemTypes = listOf(BaseItemKind.EPISODE).takeIf { episodeRow },
+                            groupItems = !episodeRow,
                             limit = limit,
                             isPlayed = null, // Server will handle user's preference
                         )
@@ -296,12 +301,12 @@ class HomeDataService
                         api.libraryApi
                             .getLatestMedia(request)
                             .content
-                            .map { BaseItem(it, row.viewOptions.useSeries) }
+                            .map { BaseItem(it, viewOptions.useSeries) }
                             .let {
                                 Success(
                                     title,
                                     it,
-                                    row.viewOptions,
+                                    viewOptions,
                                     rowType = row,
                                     showViewMore = it.size >= limit,
                                 )
@@ -311,6 +316,8 @@ class HomeDataService
 
                 is HomeRowConfig.RecentlyReleased -> {
                     val library = libraries.firstOrNull { it.itemId == row.parentId }
+                    val episodeRow = library?.collectionType == CollectionType.TVSHOWS
+                    val viewOptions = if (episodeRow) recentEpisodeViewOptions else row.viewOptions
                     val title =
                         library?.name?.let {
                             ResArgStringProvider(R.string.recently_released_in, it)
@@ -333,6 +340,7 @@ class HomeDataService
                                 ),
                             fields = library.itemFields,
                             recursive = true,
+                            includeItemTypes = listOf(BaseItemKind.EPISODE).takeIf { episodeRow },
                             maxPremiereDate = LocalDateTime.now(),
                             isUnaired = false,
                         )
@@ -342,18 +350,18 @@ class HomeDataService
                             request,
                             GetItemsRequestHandler,
                             scope,
-                            useSeriesForPrimary = row.viewOptions.useSeries,
+                            useSeriesForPrimary = viewOptions.useSeries,
                         ).init()
                     } else {
                         GetItemsRequestHandler
                             .execute(api, request)
                             .content.items
-                            .map { BaseItem(it, row.viewOptions.useSeries) }
+                            .map { BaseItem(it, viewOptions.useSeries) }
                     }.let {
                         Success(
                             title,
                             it,
-                            row.viewOptions,
+                            viewOptions,
                             rowType = row,
                             showViewMore = it.size >= limit,
                         )
@@ -854,6 +862,13 @@ private val Library?.itemFields: List<ItemFields>
         } else {
             HomeItemFields
         }
+
+private val recentEpisodeViewOptions =
+    HomeRowViewOptions(
+        useSeries = false,
+        episodeAspectRatio = AspectRatio.WIDE,
+        episodeContentScale = PrefContentScale.FIT,
+    )
 
 private val Library.includeItemTypes: List<BaseItemKind>?
     get() =
