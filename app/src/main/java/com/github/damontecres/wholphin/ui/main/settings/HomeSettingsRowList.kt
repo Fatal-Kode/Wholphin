@@ -37,6 +37,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.github.damontecres.wholphin.R
+import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.services.HomeRowConfigDisplay
 import com.github.damontecres.wholphin.ui.FontAwesome
 import com.github.damontecres.wholphin.ui.components.Button
@@ -52,7 +53,6 @@ enum class MoveDirection {
 private const val POS_ADD_ROW = 0
 private const val POS_SOURCE = POS_ADD_ROW + 1
 private const val POS_SETTINGS = POS_SOURCE + 1
-private const val POS_PRESETS = POS_SETTINGS + 1
 
 @Composable
 fun HomeSettingsRowList(
@@ -60,7 +60,6 @@ fun HomeSettingsRowList(
     onClick: (Int, HomeRowConfigDisplay) -> Unit,
     onClickAdd: () -> Unit,
     onClickSettings: () -> Unit,
-    onClickPresets: () -> Unit,
     onClickMove: (MoveDirection, Int) -> Unit,
     onClickDelete: (Int) -> Unit,
     onClickSourceSettings: () -> Unit,
@@ -70,7 +69,7 @@ fun HomeSettingsRowList(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
-    val itemsBeforeRows = POS_PRESETS + 1 // +1 for divider
+    val itemsBeforeRows = POS_SETTINGS + 2 // Account for the header before the rows
     val focusRequesters =
         remember(state.rows.size) { List(itemsBeforeRows + state.rows.size) { FocusRequester() } }
 
@@ -143,28 +142,6 @@ fun HomeSettingsRowList(
                 )
             }
             item {
-                HomeSettingsListItem(
-                    selected = false,
-                    headlineText = stringResource(R.string.display_presets),
-                    supportingContent = {
-                        Text(
-                            text = stringResource(R.string.display_presets_description),
-                        )
-                    },
-                    leadingContent = {
-                        Text(
-                            text = stringResource(R.string.fa_sliders),
-                            fontFamily = FontAwesome,
-                        )
-                    },
-                    onClick = {
-                        position = POS_PRESETS
-                        onClickPresets.invoke()
-                    },
-                    modifier = Modifier.focusRequester(focusRequesters[POS_PRESETS]),
-                )
-            }
-            item {
                 TitleText(stringResource(R.string.home_rows) + " (${state.rows.size})")
                 HorizontalDivider()
             }
@@ -234,6 +211,16 @@ fun HomeRowConfigContent(
             HomeSettingsListItem(
                 selected = false,
                 headlineText = config.title.getString(),
+                enabled =
+                    when (config.config) {
+                        is HomeRowConfig.ByParent,
+                        is HomeRowConfig.ContinueWatching,
+                        is HomeRowConfig.ContinueWatchingCombined,
+                        is HomeRowConfig.NextUp,
+                        -> true
+
+                        else -> false
+                    },
                 onClick = onClick,
                 modifier = Modifier.weight(1f),
             )

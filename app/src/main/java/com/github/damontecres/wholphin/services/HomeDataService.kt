@@ -6,6 +6,7 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.GetItemsFilterOverride
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
+import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
 import com.github.damontecres.wholphin.data.model.ServerUserConfig
 import com.github.damontecres.wholphin.data.model.createGenreDestination
 import com.github.damontecres.wholphin.data.model.createStudioDestination
@@ -91,8 +92,20 @@ class HomeDataService
             limit: Int = prefs.maxItemsPerRow,
             isRefresh: Boolean,
             usePaging: Boolean = false,
-        ): HomeRowLoadingState =
-            when (row) {
+        ): HomeRowLoadingState {
+            val standardOptions =
+                when (row) {
+                    is HomeRowConfig.Genres,
+                    is HomeRowConfig.Studios,
+                    -> HomeRowViewOptions.genreDefault
+
+                    is HomeRowConfig.TvChannels,
+                    is HomeRowConfig.TvPrograms,
+                    -> HomeRowViewOptions.liveTvDefault
+
+                    else -> HomeRowViewOptions()
+                }
+            return when (val row = row.updateViewOptions(standardOptions)) {
                 is HomeRowConfig.ContinueWatching -> {
                     val resume =
                         latestNextUpService.getResume(
@@ -638,6 +651,7 @@ class HomeDataService
                     }
                 }
             }
+        }
 
         private suspend fun fetchCustomEndpointItems(row: HomeRowConfig.CustomEndpoint): List<BaseItemDto> {
             val base =

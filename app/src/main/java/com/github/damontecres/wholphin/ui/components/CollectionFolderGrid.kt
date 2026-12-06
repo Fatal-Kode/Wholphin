@@ -6,7 +6,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,9 +38,11 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.GetItemsFilter
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.AspectRatios
+import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.cards.GridCard
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
 import com.github.damontecres.wholphin.ui.detail.CardGrid
+import com.github.damontecres.wholphin.ui.detail.cardGridAlphabetWidth
 import com.github.damontecres.wholphin.ui.detail.GridItemDetails
 import com.github.damontecres.wholphin.ui.ifElse
 import com.github.damontecres.wholphin.ui.main.HomePageHeader
@@ -66,8 +68,21 @@ fun CollectionFolderViewScope.CollectionFolderGrid(
     cardContent: @Composable CollectionFolderViewScope.(GridItemDetails<BaseItem>) -> Unit,
     modifier: Modifier = Modifier,
     positionCallback: ((columns: Int, position: Int) -> Unit)? = null,
+    fixedPosters: Boolean = false,
 ) {
-    Box(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier) {
+        val spacing = viewOptions.spacing.dp
+        val width = (maxWidth - cardGridAlphabetWidth).coerceAtLeast(1.dp)
+        val posterWidth = Cards.posterWidth.coerceAtMost(width)
+        val columns =
+            if (fixedPosters) {
+                with(LocalDensity.current) {
+                    ((width.roundToPx() + spacing.roundToPx()) /
+                        (posterWidth.roundToPx() + spacing.roundToPx())).coerceAtLeast(1)
+                }
+            } else {
+                viewOptions.columns
+            }
         Column(
             verticalArrangement = Arrangement.spacedBy(0.dp),
             modifier = Modifier.fillMaxSize(),
@@ -100,8 +115,9 @@ fun CollectionFolderViewScope.CollectionFolderGrid(
                 cardContent = { details ->
                     cardContent.invoke(this@CollectionFolderGrid, details)
                 },
-                columns = viewOptions.columns,
-                spacing = viewOptions.spacing.dp,
+                columns = columns,
+                spacing = spacing,
+                fixedCardWidth = posterWidth.takeIf { fixedPosters },
                 bringIntoViewSpec =
                     remember(viewOptions, density) {
                         val spacingPx = with(density) { viewOptions.spacing.dp.toPx() }
@@ -284,7 +300,7 @@ fun CollectionFolderHeader(
     onSortChange: (SortAndDirection) -> Unit,
     sortOptions: List<ItemSortBy>,
     getPossibleFilterValues: suspend (ItemFilterBy<*>) -> List<FilterValueOption>,
-    onClickShowViewOptions: () -> Unit,
+    onClickShowViewOptions: (() -> Unit)?,
     onClickPlayAll: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     currentFilter: GetItemsFilter = GetItemsFilter(),
@@ -347,16 +363,18 @@ fun CollectionFolderHeader(
                             onShow = onShowFilterDropdown,
                         )
                     }
-                    ExpandableFaButton(
-                        title = R.string.view_options,
-                        iconStringRes = R.string.fa_sliders,
-                        onClick = onClickShowViewOptions,
-                        modifier =
-                            Modifier.ifElse(
-                                sortOptions.isEmpty() && filterOptions.isEmpty(),
-                                Modifier.focusRequester(focusRequester),
-                            ),
-                    )
+                    if (onClickShowViewOptions != null) {
+                        ExpandableFaButton(
+                            title = R.string.view_options,
+                            iconStringRes = R.string.fa_sliders,
+                            onClick = onClickShowViewOptions,
+                            modifier =
+                                Modifier.ifElse(
+                                    sortOptions.isEmpty() && filterOptions.isEmpty(),
+                                    Modifier.focusRequester(focusRequester),
+                                ),
+                        )
+                    }
                 }
 
                 Spacer(Modifier.weight(1f))

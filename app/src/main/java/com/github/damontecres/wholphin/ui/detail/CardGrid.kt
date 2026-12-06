@@ -117,6 +117,7 @@ fun <T : CardGridItem> CardGrid(
     columns: Int = 6,
     spacing: Dp = 16.dp,
     bringIntoViewSpec: BringIntoViewSpec = LocalBringIntoViewSpec.current,
+    fixedCardWidth: Dp? = null,
 ) {
     val startPosition =
         remember(initialPosition, pager.size) {
@@ -160,7 +161,7 @@ fun <T : CardGridItem> CardGrid(
     val showFooter = true // uiConfig.preferences.interfacePreferences.showPositionFooter
     val useJumpRemoteButtons = true // uiConfig.preferences.interfacePreferences.pageWithRemoteButtons
     val jump2 =
-        remember {
+        remember(columns, pager.size) {
             if (pager.size >= 25_000) {
                 columns * 2000
             } else if (pager.size >= 7_000) {
@@ -172,7 +173,7 @@ fun <T : CardGridItem> CardGrid(
             }
         }
     val jump1 =
-        remember {
+        remember(columns, pager.size) {
             if (pager.size >= 25_000) {
                 columns * 500
             } else if (pager.size >= 7_000) {
@@ -317,7 +318,7 @@ fun <T : CardGridItem> CardGrid(
             ) {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoViewSpec) {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
+                        columns = fixedCardWidth?.let { GridCells.FixedSize(it) } ?: GridCells.Fixed(columns),
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         verticalArrangement = Arrangement.spacedBy(spacing),
                         state = gridState,
@@ -345,7 +346,7 @@ fun <T : CardGridItem> CardGrid(
                         items(pager.size) { index ->
                             val item = pager[index]
                             val details =
-                                remember(index, item, cardWidthPx, columns) {
+                                remember(index, item, cardWidthPx, columns, fixedCardWidth, density) {
                                     val mod =
                                         if ((index == currentFocusedIndex) or (currentFocusedIndex < 0 && index == 0)) {
                                             if (DEBUG) Timber.d("Adding firstFocus to focusedIndex $index")
@@ -370,7 +371,7 @@ fun <T : CardGridItem> CardGrid(
                                                 onLongClickItem.invoke(index, item)
                                             }
                                         },
-                                        widthPx = cardWidthPx,
+                                        widthPx = fixedCardWidth?.let { with(density) { it.roundToPx() } } ?: cardWidthPx,
                                         mod =
                                             mod
                                                 .ifElse(
@@ -469,6 +470,7 @@ fun <T : CardGridItem> CardGrid(
 
 private val letterHorizontalPadding = 2.dp
 private val letterButtonSize = 14.dp
+internal val cardGridAlphabetWidth = 16.dp + letterHorizontalPadding * 2 + letterButtonSize
 
 @Composable
 fun JumpButtons(

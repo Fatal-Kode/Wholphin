@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.MaterialTheme
 import com.github.damontecres.wholphin.R
@@ -82,7 +81,6 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -981,6 +979,9 @@ fun CollectionFolderViewContent(
 
             is DataLoadingState.Success<BaseItem?> -> {
                 val item = st.successValue
+                val collectionType = item?.data?.collectionType
+                val fixedPosters = collectionType == CollectionType.MOVIES || collectionType == CollectionType.TVSHOWS
+                val displayOptions = if (fixedPosters) StandardPosterViewOptions else state.viewOptions
                 val title =
                     initialFilter.nameOverride
                         ?: item?.name
@@ -992,7 +993,7 @@ fun CollectionFolderViewContent(
                     val pager = remember(state.items) { state.items.successValue }
 
                     val focusedItem = pager?.getOrNull(position)
-                    if (state.viewOptions.showBackdrop) {
+                    if (displayOptions.showBackdrop) {
                         LaunchedEffect(focusedItem) {
                             focusedItem?.let(viewActions::updateBackdrop)
                         }
@@ -1017,7 +1018,7 @@ fun CollectionFolderViewContent(
                         },
                         filterOptions = filterOptions,
                         onClickPlayAll = gridActions.onClickPlayAll!!,
-                        onClickShowViewOptions = { showViewOptions = true },
+                        onClickShowViewOptions = { showViewOptions = true }.takeUnless { fixedPosters },
                         modifier = Modifier.focusRequester(headerRowFocusRequester),
                         onShowFilterDropdown = { filterDropdownShowing = it },
                         filterButtonFocusRequester = filterButtonFocusRequester,
@@ -1051,7 +1052,7 @@ fun CollectionFolderViewContent(
                             val scope =
                                 object : CollectionFolderViewScope {
                                     override val viewOptions: ViewOptions
-                                        get() = state.viewOptions
+                                        get() = displayOptions
                                     override val collectionType: CollectionType?
                                         get() = item?.data?.collectionType
                                     override val sortAndDirection: SortAndDirection
@@ -1061,7 +1062,7 @@ fun CollectionFolderViewContent(
                                 }
 
                             Box(Modifier.fillMaxSize()) {
-                                if (state.viewOptions.type == ViewOptionsType.GRID) {
+                                if (displayOptions.type == ViewOptionsType.GRID) {
                                     scope.CollectionFolderGrid(
                                         preferences = preferences,
                                         initialPosition = savedPosition,
@@ -1080,6 +1081,7 @@ fun CollectionFolderViewContent(
                                         onClickPlay = gridActions.onClickPlayRemoteButton!!,
                                         focusedItem = focusedItem,
                                         cardContent = gridCardContent,
+                                        fixedPosters = fixedPosters,
                                     )
                                 } else {
                                     scope.CollectionFolderList(

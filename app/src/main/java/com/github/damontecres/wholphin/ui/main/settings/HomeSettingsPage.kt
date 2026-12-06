@@ -30,8 +30,6 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.surfaceColorAtElevation
 import com.github.damontecres.wholphin.R
-import com.github.damontecres.wholphin.data.model.HomeRowConfig
-import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.UserPreferences
 import com.github.damontecres.wholphin.ui.components.BasicDialog
@@ -127,7 +125,6 @@ fun HomeSettingsPage(
                                     state = state,
                                     onClickAdd = { backStack.add(HomeSettingsDestination.AddRow) },
                                     onClickSettings = { backStack.add(HomeSettingsDestination.GlobalSettings) },
-                                    onClickPresets = { backStack.add(HomeSettingsDestination.Presets) },
                                     onClickMove = viewModel::moveRow,
                                     onClickDelete = viewModel::deleteRow,
                                     onClick = { index, row ->
@@ -211,37 +208,9 @@ fun HomeSettingsPage(
                                 val row =
                                     state.rows
                                         .first { it.id == dest.rowId }
-                                val preferenceOptions =
-                                    remember(row.config) {
-                                        when (row.config) {
-                                            is HomeRowConfig.ContinueWatching,
-                                            is HomeRowConfig.ContinueWatchingCombined,
-                                            -> Options.OPTIONS_EPISODES
-
-                                            is HomeRowConfig.Genres -> Options.GENRE_OPTIONS
-
-                                            else -> Options.OPTIONS
-                                        }
-                                    }
-                                val defaultViewOptions =
-                                    remember(row.config) {
-                                        when (row.config) {
-                                            is HomeRowConfig.Genres -> HomeRowViewOptions.genreDefault
-                                            else -> HomeRowViewOptions()
-                                        }
-                                    }
                                 HomeRowSettings(
                                     title = row.title.getString(),
-                                    preferenceOptions = preferenceOptions,
-                                    viewOptions = row.config.viewOptions,
-                                    defaultViewOptions = defaultViewOptions,
                                     libraries = state.libraries,
-                                    onViewOptionsChange = {
-                                        viewModel.updateViewOptions(dest.rowId, it)
-                                    },
-                                    onApplyApplyAll = {
-                                        viewModel.updateViewOptionsForAll(row.config.viewOptions)
-                                    },
                                     modifier = destModifier,
                                     config = row.config,
                                     onConfigChange = {
@@ -291,7 +260,6 @@ fun HomeSettingsPage(
                                             viewModel.preferencesDataStore.updateData { newPrefs }
                                         }
                                     },
-                                    onClickResize = { viewModel.resizeCards(it) },
                                     onClickViewNextUp = {
                                         showRemovedNextUpDialog = true
                                     },
@@ -333,13 +301,6 @@ fun HomeSettingsPage(
                                                 addRow(false) { viewModel.resetToDefault() }
                                             }
                                     },
-                                    modifier = destModifier,
-                                )
-                            }
-
-                            HomeSettingsDestination.Presets -> {
-                                HomeRowPresetsContent(
-                                    onApply = viewModel::applyPreset,
                                     modifier = destModifier,
                                 )
                             }

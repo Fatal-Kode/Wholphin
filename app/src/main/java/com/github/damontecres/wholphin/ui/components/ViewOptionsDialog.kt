@@ -38,6 +38,7 @@ import com.github.damontecres.wholphin.preferences.AppSliderPreference
 import com.github.damontecres.wholphin.preferences.AppSwitchPreference
 import com.github.damontecres.wholphin.preferences.PrefContentScale
 import com.github.damontecres.wholphin.ui.AspectRatio
+import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.preferences.ComposablePreference
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import kotlinx.serialization.Serializable
@@ -325,6 +326,9 @@ val ViewOptionsPoster =
         spacing = 16,
         contentScale = PrefContentScale.FILL,
     )
+internal val StandardPosterViewOptions =
+    ViewOptionsPoster.copy(spacing = Cards.POSTER_SPACING_DP, showTitles = false)
+
 val ViewOptionsWide =
     ViewOptions(
         columns = 4,

@@ -66,7 +66,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 import org.jellyfin.sdk.api.client.ApiClient
-import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.serializer.UUIDSerializer
@@ -440,7 +439,6 @@ class HomeSettingsViewModel
                         config =
                             HomeRowConfig.Favorite(
                                 kind = type,
-                                viewOptions = HomeRowPresets.WholphinDefault.getByItemType(type),
                             ),
                     )
                 updateState {
@@ -475,61 +473,6 @@ class HomeSettingsViewModel
                 )
             }
             fetchRowData()
-        }
-
-        fun updateViewOptions(
-            rowId: Int,
-            viewOptions: HomeRowViewOptions,
-        ) {
-            viewModelScope.launchIO {
-                var fetchData = false
-                updateState {
-                    val index = it.rows.indexOfFirst { it.id == rowId }
-                    val config = it.rows[index].config
-                    val newRowConfig = config.updateViewOptions(viewOptions)
-                    val newRow = it.rows[index].copy(config = newRowConfig)
-                    if (config.viewOptions.useSeries != viewOptions.useSeries) {
-                        fetchData = true
-                    }
-                    it.copy(
-                        rows =
-                            it.rows.toMutableList().apply {
-                                set(index, newRow)
-                            },
-                        rowData =
-                            it.rowData.toMutableList().apply {
-                                val row = it.rowData[index]
-                                val newRow =
-                                    if (row is HomeRowLoadingState.Success) {
-                                        row.copy(viewOptions = viewOptions)
-                                    } else {
-                                        row
-                                    }
-                                set(index, newRow)
-                            },
-                    )
-                }
-                if (fetchData) {
-                    fetchRowData()
-                }
-            }
-        }
-
-        fun updateViewOptionsForAll(viewOptions: HomeRowViewOptions) {
-            viewModelScope.launchIO {
-                updateState {
-                    it.copy(
-                        rowData =
-                            it.rowData.toMutableList().map { row ->
-                                if (row is HomeRowLoadingState.Success) {
-                                    row.copy(viewOptions = viewOptions)
-                                } else {
-                                    row
-                                }
-                            },
-                    )
-                }
-            }
         }
 
         fun saveToRemote(): Job =
@@ -647,30 +590,6 @@ class HomeSettingsViewModel
             }
         }
 
-        fun resizeCards(relative: Int) {
-            viewModelScope.launchIO {
-                updateState {
-                    val newRows =
-                        it.rows.toMutableList().map { row ->
-                            val vo = row.config.viewOptions
-                            val newVo = vo.copy(heightDp = vo.heightDp + (4 * relative))
-                            row.copy(config = row.config.updateViewOptions(newVo))
-                        }
-                    it.copy(
-                        rows = newRows,
-                        rowData =
-                            it.rowData.toMutableList().mapIndexed { index, row ->
-                                if (row is HomeRowLoadingState.Success) {
-                                    row.copy(viewOptions = newRows[index].config.viewOptions)
-                                } else {
-                                    row
-                                }
-                            },
-                    )
-                }
-            }
-        }
-
         fun resetToDefault() =
             viewModelScope.launchIO {
                 val user = serverRepository.currentUser ?: return@launchIO
@@ -709,111 +628,6 @@ class HomeSettingsViewModel
                 context.getString(R.string.settings_saved),
                 Toast.LENGTH_SHORT,
             )
-
-        fun applyPreset(preset: HomeRowPresets) {
-            _state.update { it.copy(loading = LoadingState.Loading) }
-            viewModelScope.launchIO {
-                val state = state.value
-
-                val typeCache = mutableMapOf<UUID, CollectionType?>()
-
-                suspend fun getCollectionType(itemId: UUID): CollectionType =
-                    typeCache.getOrPut(itemId) {
-                        state.libraries
-                            .firstOrNull { it.itemId == itemId }
-                            ?.collectionType
-                            ?: api.libraryApi
-                                .getItem(itemId)
-                                .content.collectionType ?: CollectionType.UNKNOWN
-                    } ?: CollectionType.UNKNOWN
-
-                val newRows =
-                    state.rows.map {
-                        val newConfig =
-                            when (it.config) {
-                                is ContinueWatching,
-                                is NextUp,
-                                is ContinueWatchingCombined,
-                                -> {
-                                    it.config.updateViewOptions(preset.continueWatching)
-                                }
-
-                                is HomeRowConfig.ByParent -> {
-                                    val collectionType = getCollectionType(it.config.parentId)
-                                    val viewOptions = preset.getByCollectionType(collectionType)
-                                    it.config.updateViewOptions(viewOptions)
-                                }
-
-                                is HomeRowConfig.Favorite -> {
-                                    val viewOptions = preset.getByItemType(it.config.kind)
-                                    it.config.updateViewOptions(viewOptions)
-                                }
-
-                                is Genres -> {
-                                    it.config.updateViewOptions(it.config.viewOptions.copy(heightDp = preset.genreSize))
-                                }
-
-                                is HomeRowConfig.Studios -> {
-                                    it.config.updateViewOptions(it.config.viewOptions.copy(heightDp = preset.genreSize))
-                                }
-
-                                is HomeRowConfig.GetItems -> {
-                                    it.config
-                                }
-
-                                is RecentlyAdded -> {
-                                    val collectionType = getCollectionType(it.config.parentId)
-                                    val viewOptions = preset.getByCollectionType(collectionType)
-                                    it.config.updateViewOptions(viewOptions)
-                                }
-
-                                is RecentlyReleased -> {
-                                    val collectionType = getCollectionType(it.config.parentId)
-                                    val viewOptions = preset.getByCollectionType(collectionType)
-                                    it.config.updateViewOptions(viewOptions)
-                                }
-
-                                is HomeRowConfig.Recordings -> {
-                                    it.config.updateViewOptions(preset.tvLibrary)
-                                }
-
-                                is Suggestions -> {
-                                    val collectionType = getCollectionType(it.config.parentId)
-                                    val viewOptions = preset.getByCollectionType(collectionType)
-                                    it.config.updateViewOptions(viewOptions)
-                                }
-
-                                is HomeRowConfig.TvPrograms -> {
-                                    it.config.updateViewOptions(preset.liveTv)
-                                }
-
-                                is HomeRowConfig.TvChannels -> {
-                                    it.config.updateViewOptions(preset.liveTv)
-                                }
-
-                                is HomeRowConfig.CustomEndpoint -> {
-                                    it.config
-                                }
-                            }
-                        it.copy(config = newConfig)
-                    }
-
-                _state.update {
-                    it.copy(
-                        loading = LoadingState.Success,
-                        rows = newRows,
-                        rowData =
-                            it.rowData.toMutableList().mapIndexed { index, row ->
-                                if (row is HomeRowLoadingState.Success) {
-                                    row.copy(viewOptions = newRows[index].config.viewOptions)
-                                } else {
-                                    row
-                                }
-                            },
-                    )
-                }
-            }
-        }
 
         fun loadFromRemotePlugin() {
             viewModelScope.launchIO {

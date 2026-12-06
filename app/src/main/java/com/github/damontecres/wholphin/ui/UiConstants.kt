@@ -93,6 +93,8 @@ val ProgramItemFields = DetailItemFields + listOf(ItemFields.CHANNEL_INFO)
 object Cards {
     const val HEIGHT_2X3_DP = 172
     val height2x3 = HEIGHT_2X3_DP.dp
+    val posterWidth = height2x3 * AspectRatios.TALL
+    const val POSTER_SPACING_DP = 16
     const val HEIGHT_EPISODE = 128
     const val HEIGHT_LIVE_TV = 96
     val heightEpisode = HEIGHT_EPISODE.dp
