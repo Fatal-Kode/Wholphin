@@ -35,6 +35,4 @@ sealed interface HomeSettingsDestination : NavKey {
 
     @Serializable
     data object SourceSettings : HomeSettingsDestination
-
-    @Serializable
 }
