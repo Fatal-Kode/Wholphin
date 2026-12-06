@@ -21,7 +21,7 @@ class AppPreferencesSerializer
                 .apply {
                     sendCrashReports = false
                     debugLogging = AppPreference.DebugLogging.defaultValue
-                    signInAutomatically = AppPreference.SignInAuto.defaultValue
+                    signInAutomatically = true
 
                     playbackPreferences =
                         PlaybackPreferences

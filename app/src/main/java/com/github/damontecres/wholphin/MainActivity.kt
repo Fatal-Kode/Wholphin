@@ -33,7 +33,6 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.preferences.AppPreferences
-import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.services.AppUpgradeHandler
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.DatePlayedInvalidationService
@@ -57,7 +56,6 @@ import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.services.tvprovider.TvProviderSchedulerService
 import com.github.damontecres.wholphin.ui.CoilConfig
 import com.github.damontecres.wholphin.ui.LocalImageUrlService
-import com.github.damontecres.wholphin.ui.collectLatestIn
 import com.github.damontecres.wholphin.ui.components.LoadingPage
 import com.github.damontecres.wholphin.ui.launchDefault
 import com.github.damontecres.wholphin.ui.nav.Destination
@@ -148,7 +146,6 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var intentService: IntentService
 
-    private var signInAuto = true
 
     private val json =
         Json {
@@ -216,10 +213,6 @@ class MainActivity : AppCompatActivity() {
             }.catch { ex ->
                 Timber.e(ex, "Error with keepScreenOn")
             }.launchIn(lifecycleScope)
-
-        userPreferencesDataStore.data.collectLatestIn(lifecycleScope) { prefs ->
-            signInAuto = prefs.signInAutomatically
-        }
 
         viewModel.appStart(intent)
         setContent {
@@ -410,7 +403,6 @@ class MainActivityViewModel
     @Inject
     constructor(
         @param:ApplicationContext private val context: Context,
-        private val preferences: DataStore<AppPreferences>,
         val serverRepository: ServerRepository,
         private val setupNavigationManager: SetupNavigationManager,
         private val navigationManager: NavigationManager,
@@ -546,22 +538,15 @@ class MainActivityViewModel
          */
         @VisibleForTesting
         internal suspend fun handleAppStart() {
-            val signInAutomatically = preferences.data.first().signInAutomatically
             val currentUser = serverRepository.current.value
-            if (signInAutomatically && currentUser != null && !currentUser.user.isProtected) {
+            if (currentUser != null && !currentUser.user.isProtected) {
                 // Hot reload
                 Timber.v("Hot reload restoring state")
                 setupNavigationManager.navigateTo(
                     SetupDestination.AppContent(currentUser),
                 )
             } else {
-                val restoredSession =
-                    if (signInAutomatically) {
-                        Timber.v("Sign in automatically")
-                        serverRepository.restoreLastSession()
-                    } else {
-                        serverRepository.getMostRecentServer()
-                    }
+                val restoredSession = serverRepository.restoreLastSession()
                 Timber.d("Restore last session result=%s", restoredSession)
                 setupNavigationManager.navigateTo(restoredSession.destination)
             }

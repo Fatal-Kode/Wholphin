@@ -4,8 +4,6 @@ import android.content.Context
 import androidx.annotation.ArrayRes
 import androidx.annotation.StringRes
 import androidx.core.content.edit
-import androidx.preference.PreferenceManager
-import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.services.UpdateChecker
@@ -878,18 +876,6 @@ sealed interface AppPreference<Pref, T> {
                 summaryOff = R.string.disabled,
             )
 
-        val SignInAuto =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.sign_in_auto,
-                defaultValue = true,
-                getter = { it.signInAutomatically },
-                setter = { prefs, value ->
-                    prefs.update { signInAutomatically = value }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
-            )
-
         val ProtectProfilePreference =
             AppClickablePreference<AppPreferences>(
                 title = R.string.profile_protection,
@@ -1033,7 +1019,6 @@ val basicPreferences =
             title = R.string.ui_interface,
             preferences =
                 listOf(
-                    AppPreference.SignInAuto,
 
                     AppPreference.SubtitleStyle,
                     AppPreference.ThemeColors,

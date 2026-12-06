@@ -8,7 +8,6 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.ui.detail.series.SeasonEpisodeIds
 import com.github.damontecres.wholphin.ui.nav.Destination
-import kotlinx.coroutines.flow.first
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -23,7 +22,6 @@ class IntentService
     constructor(
         private val api: ApiClient,
         private val serverRepository: ServerRepository,
-        private val userPreferencesService: UserPreferencesService,
     ) {
         suspend fun parseIntent(intent: Intent): IntentResult {
             Timber.v("Parsing intent %s", intent)
@@ -118,8 +116,6 @@ class IntentService
 
         @VisibleForTesting
         internal suspend fun prepare(intent: Intent): IntentResult? {
-            val appPrefs = userPreferencesService.flow.first().appPreferences
-
             val userId = intent.getStringParam(INTENT_USER_ID)?.toUUIDOrNull()
             val serverId = intent.getStringParam(INTENT_SERVER_ID)?.toUUIDOrNull()
             return if (userId != null && serverId != null) {
@@ -130,7 +126,7 @@ class IntentService
                 } else {
                     IntentResult.Error("Error restoring user")
                 }
-            } else if (appPrefs.signInAutomatically) {
+            } else {
                 Timber.v("No current user, so restoring last")
                 val result = serverRepository.restoreLastSession()
                 Timber.v("Restored result=%s", result)
@@ -149,8 +145,6 @@ class IntentService
                         }
                     }
                 }
-            } else {
-                IntentResult.Error("Auto sign-in not enabled")
             }
         }
 

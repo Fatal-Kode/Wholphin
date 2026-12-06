@@ -128,7 +128,7 @@ class ServerRepository
         /**
          * Try to restore the most recent session
          *
-         * Does not check if auto sign-in is enabled, but does check if the user profile is protected
+         * Protected profiles require user interaction.
          */
         suspend fun restoreLastSession(): RestoredSession {
             val recentServer = mostRecentServerProvider.get()

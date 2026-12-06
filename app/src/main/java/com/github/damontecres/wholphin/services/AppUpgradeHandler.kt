@@ -179,14 +179,6 @@ class AppUpgradeHandler
                 }
             }
 
-            if (previous.isEqualOrBefore(Version.fromString("0.3.4-4-g0"))) {
-                appPreferences.updateData {
-                    it.update {
-                        signInAutomatically = AppPreference.SignInAuto.defaultValue
-                    }
-                }
-            }
-
             if (previous.isEqualOrBefore(Version.fromString("0.3.5-0-g0"))) {
                 appPreferences.updateData {
                     it.updateSubtitlePreferences {

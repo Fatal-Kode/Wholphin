@@ -3,12 +3,9 @@ package com.github.damontecres.wholphin
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.datastore.core.DataStore
 import com.github.damontecres.wholphin.data.CurrentUser
 import com.github.damontecres.wholphin.data.RestoredSession
 import com.github.damontecres.wholphin.data.ServerRepository
-import com.github.damontecres.wholphin.preferences.AppPreferences
-import com.github.damontecres.wholphin.preferences.update
 import com.github.damontecres.wholphin.services.AppUpgradeHandler
 import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.DeviceProfileService
@@ -50,7 +47,6 @@ class TestMainActivityViewModel {
     private val testDispatcher = StandardTestDispatcher()
 
     private val context: Context = mockk()
-    private val preferences: DataStore<AppPreferences> = mockk()
     private val serverRepository: ServerRepository = mockk()
     private val setupNavigationManager: SetupNavigationManager = mockk(relaxed = true)
     private val navigationManager: NavigationManager = mockk(relaxed = true)
@@ -62,7 +58,6 @@ class TestMainActivityViewModel {
     val viewModel =
         MainActivityViewModel(
             context,
-            preferences,
             serverRepository,
             setupNavigationManager,
             navigationManager,
@@ -99,21 +94,9 @@ class TestMainActivityViewModel {
         unmockkStatic(Toast::class)
     }
 
-    private fun setupPreferences(block: AppPreferences.Builder.() -> Unit) {
-        every { preferences.data } returns
-            flow {
-                emit(
-                    AppPreferences.getDefaultInstance().update(block),
-                )
-            }
-    }
-
     @Test
     fun `Test auto sign in with unprotected profile`() =
         runTest(testDispatcher) {
-            setupPreferences {
-                signInAutomatically = true
-            }
             every { serverRepository.current } returns MutableStateFlow(currentUser)
 //            coEvery { serverRepository.tryRestoreSession(serverId, userId) } returns currentUser
 //            coEvery { serverRepository.restoreLastSession() } returns
@@ -136,40 +119,8 @@ class TestMainActivityViewModel {
         }
 
     @Test
-    fun `Test auto sign disabled in with current server`() =
-        runTest {
-            setupPreferences {
-                signInAutomatically = false
-            }
-            every { serverRepository.current } returns MutableStateFlow<CurrentUser?>(currentUser)
-//            coEvery { serverRepository.restoreSession(serverId, userId) } returns currentUser
-            coEvery { serverRepository.getMostRecentServer() } returns
-                RestoredSession.ServerOnly(server)
-
-            viewModel.handleAppStart()
-
-            coVerify(exactly = 0) { serverRepository.tryChangeUser(any(), any()) }
-            coVerify(exactly = 0) { serverRepository.restoreLastSession() }
-            coVerify(exactly = 1) { serverRepository.getMostRecentServer() }
-            val args = mutableListOf<SetupDestination>()
-            verify { setupNavigationManager.navigateTo(capture(args)) }
-            Assert.assertEquals(1, args.size)
-            args[0].let { destination ->
-                Assert.assertTrue(
-                    "destination is ${destination::class}",
-                    destination is SetupDestination.UserList,
-                )
-                destination as SetupDestination.UserList
-                Assert.assertEquals(currentUser.server, destination.server)
-            }
-        }
-
-    @Test
     fun `Test auto sign in, hot load, with protected profile`() =
         runTest {
-            setupPreferences {
-                signInAutomatically = true
-            }
             every { serverRepository.current } returns
                 MutableStateFlow<CurrentUser?>(
                     protectedCurrentUser,
@@ -199,9 +150,6 @@ class TestMainActivityViewModel {
     @Test
     fun `Test auto sign in, cold load, with protected profile`() =
         runTest {
-            setupPreferences {
-                signInAutomatically = true
-            }
             every { serverRepository.current } returns MutableStateFlow<CurrentUser?>(null)
             coEvery { serverRepository.restoreLastSession() } returns
                 RestoredSession.ServerOnly(server)
@@ -227,9 +175,6 @@ class TestMainActivityViewModel {
     @Test
     fun `Test auto sign in, no current user`() =
         runTest {
-            setupPreferences {
-                signInAutomatically = true
-            }
             every { serverRepository.current } returns MutableStateFlow<CurrentUser?>(null)
             coEvery { serverRepository.restoreLastSession() } returns RestoredSession.None
 
@@ -249,9 +194,6 @@ class TestMainActivityViewModel {
     @Test
     fun `Test intent result is noop, hot reload`() =
         runTest(testDispatcher) {
-            setupPreferences {
-                signInAutomatically = true
-            }
             every { serverRepository.current } returns MutableStateFlow(currentUser)
             coEvery { serverRepository.restoreLastSession() } returns
                 RestoredSession.Success(currentUser)
@@ -277,9 +219,6 @@ class TestMainActivityViewModel {
     @Test
     fun `Test intent result is error, has server`() =
         runTest(testDispatcher) {
-            setupPreferences {
-                signInAutomatically = true
-            }
             every { serverRepository.current } returns MutableStateFlow(currentUser)
             coEvery { intentService.parseIntent(any()) } returns IntentResult.Error("Error")
 
@@ -301,9 +240,6 @@ class TestMainActivityViewModel {
     @Test
     fun `Test intent result is error, does not have server`() =
         runTest(testDispatcher) {
-            setupPreferences {
-                signInAutomatically = true
-            }
             every { serverRepository.current } returns MutableStateFlow(null)
             coEvery { intentService.parseIntent(any()) } returns IntentResult.Error("Error")
 
@@ -323,9 +259,6 @@ class TestMainActivityViewModel {
     @Test
     fun `Test intent result is target, has server`() =
         runTest(testDispatcher) {
-            setupPreferences {
-                signInAutomatically = true
-            }
             every { serverRepository.current } returns MutableStateFlow(currentUser)
 //            coEvery { serverRepository.tryRestoreSession(serverId, userId) } returns currentUser
             coEvery { intentService.parseIntent(any()) } returns
@@ -363,9 +296,6 @@ class TestMainActivityViewModel {
     @Test
     fun `Test intent result is target, has server, no home backstack`() =
         runTest(testDispatcher) {
-            setupPreferences {
-                signInAutomatically = true
-            }
             every { serverRepository.current } returns MutableStateFlow(currentUser)
 //            coEvery { serverRepository.tryRestoreSession(serverId, userId) } returns currentUser
             coEvery { intentService.parseIntent(any()) } returns
@@ -402,9 +332,6 @@ class TestMainActivityViewModel {
     @Test
     fun `Test intent result is target, has no server`() =
         runTest(testDispatcher) {
-            setupPreferences {
-                signInAutomatically = true
-            }
             every { serverRepository.current } returns MutableStateFlow(null)
 //            coEvery { serverRepository.tryRestoreSession(serverId, userId) } returns currentUser
             coEvery { intentService.parseIntent(any()) } returns
