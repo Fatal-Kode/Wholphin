@@ -433,6 +433,7 @@ fun PlaybackPageContent(
                 onClickPlaybackDialogType = { playbackDialog = it },
                 onSeekBarChange = seekBarState::onValueChange,
                 showDebugInfo = showDebugInfo,
+                dimHdrOsd = preferences.appPreferences.playbackPreferences.dimHdrOsd,
                 currentPlayback = state.currentPlayback,
                 chapters = state.currentMediaInfo.chapters,
                 trickplayInfo = state.currentMediaInfo.trickPlayInfo,

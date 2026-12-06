@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -44,9 +45,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -56,6 +63,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -99,6 +107,7 @@ fun PlaybackOverlay(
     onClickPlaybackDialogType: (PlaybackDialogType) -> Unit,
     onSeekBarChange: (Long) -> Unit,
     showDebugInfo: Boolean,
+    dimHdrOsd: Boolean,
     currentPlayback: CurrentPlayback?,
     currentSegment: MediaSegmentDto?,
     analyticsState: AnalyticsState,
@@ -109,6 +118,7 @@ fun PlaybackOverlay(
     onClickPlaylist: (BaseItem) -> Unit = {},
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
+    val dimControls = dimHdrOsd && rememberHdrVideoTrack(player)
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     // Will be used for preview/trick play images
     var seekProgressMs by remember(seekBarFocused) { mutableLongStateOf(player.currentPosition) }
@@ -167,6 +177,7 @@ fun PlaybackOverlay(
         AnimatedContent(
             targetState = state,
             label = "controls transition",
+            modifier = if (dimControls) Modifier.dimPlaybackControls() else Modifier,
             transitionSpec = {
                 if (targetState.ordinal > initialState.ordinal) {
                     // Moving down, so move content up
@@ -379,6 +390,58 @@ fun PlaybackOverlay(
         }
     }
 }
+
+@Composable
+private fun rememberHdrVideoTrack(player: Player): Boolean {
+    var hdr by remember(player) { mutableStateOf(player.hasSelectedHdrVideoTrack()) }
+    DisposableEffect(player) {
+        val listener =
+            object : Player.Listener {
+                override fun onEvents(player: Player, events: Player.Events) {
+                    if (events.contains(Player.EVENT_TRACKS_CHANGED) || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                        hdr = player.hasSelectedHdrVideoTrack()
+                    }
+                }
+            }
+        player.addListener(listener)
+        hdr = player.hasSelectedHdrVideoTrack()
+        onDispose { player.removeListener(listener) }
+    }
+    return hdr
+}
+
+private fun Player.hasSelectedHdrVideoTrack(): Boolean =
+    currentTracks.groups.any { group ->
+        group.type == C.TRACK_TYPE_VIDEO &&
+            (0 until group.length).any { index ->
+                if (!group.isTrackSelected(index)) {
+                    false
+                } else {
+                    val format = group.getTrackFormat(index)
+                    val transfer = format.colorInfo?.colorTransfer
+                    format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+                        transfer == C.COLOR_TRANSFER_ST2084 ||
+                        transfer == C.COLOR_TRANSFER_HLG
+                }
+            }
+    }
+
+private fun Modifier.dimPlaybackControls(): Modifier =
+    drawWithCache {
+        val matrix = ColorMatrix().apply { setToScale(0.65f, 0.65f, 0.65f, 1f) }
+        val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(matrix) }
+        val bounds = Rect(0f, 0f, size.width, size.height)
+        onDrawWithContent {
+            drawIntoCanvas { canvas ->
+                canvas.saveLayer(bounds, paint)
+                try {
+                    drawContent()
+                } finally {
+                    canvas.restore()
+                }
+            }
+        }
+    }
 
 /**
  * The view state of the overlay

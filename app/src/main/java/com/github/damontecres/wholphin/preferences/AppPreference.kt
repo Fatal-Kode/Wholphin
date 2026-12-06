@@ -857,6 +857,18 @@ sealed interface AppPreference<Pref, T> {
                 destination = Destination.Settings(PreferenceScreenOption.EXO_PLAYER),
             )
 
+        val DimHdrOsd =
+            AppSwitchPreference<AppPreferences>(
+                title = R.string.dim_hdr_osd,
+                defaultValue = false,
+                getter = { it.playbackPreferences.dimHdrOsd },
+                setter = { prefs, value ->
+                    prefs.updatePlaybackPreferences { dimHdrOsd = value }
+                },
+                summaryOn = R.string.enabled,
+                summaryOff = R.string.disabled,
+            )
+
         val HdrFormatSettings =
             AppDestinationPreference<AppPreferences>(
                 title = R.string.hdr_formats,
@@ -1032,6 +1044,7 @@ val basicPreferences =
                     AppPreference.SkipForward,
                     AppPreference.SkipBack,
                     AppPreference.SkipBackOnResume,
+                    AppPreference.DimHdrOsd,
                 ),
         ),
         PreferenceGroup(
