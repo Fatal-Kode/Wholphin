@@ -292,8 +292,8 @@ class HomeDataService
                             fields = library.itemFields,
                             imageTypeLimit = 1,
                             parentId = row.parentId,
-                            includeItemTypes = listOf(BaseItemKind.EPISODE).takeIf { episodeRow },
-                            groupItems = !episodeRow,
+                            // Jellyfin returns the series for a group and the episode for a single addition.
+                            groupItems = true,
                             limit = limit,
                             isPlayed = null, // Server will handle user's preference
                         )
