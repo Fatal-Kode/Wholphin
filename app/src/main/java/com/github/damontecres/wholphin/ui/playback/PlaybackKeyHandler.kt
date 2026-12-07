@@ -44,6 +44,12 @@ class PlaybackKeyHandler(
 
         if (!controlsEnabled) {
             return false
+        } else if (isDown(it) && !controllerViewState.controlsVisible) {
+            // Keep the entire OSD-opening key press inside the playback UI.
+            if (it.type == KeyEventType.KeyUp) {
+                controllerViewState.showControls()
+            }
+            return true
         } else if (handleHoldSkip(it)) {
             return true
         } else if (it.type != KeyEventType.KeyUp) {
