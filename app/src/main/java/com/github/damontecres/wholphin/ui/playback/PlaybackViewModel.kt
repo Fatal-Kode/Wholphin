@@ -20,10 +20,17 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.DecoderCounters
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory
+import androidx.media3.extractor.text.SubtitleExtractor
 import androidx.media3.session.MediaSession
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -70,6 +77,7 @@ import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.PlaybackItemState
 import com.github.damontecres.wholphin.util.TrackActivityPlaybackListener
+import com.github.damontecres.wholphin.util.TrueHdHlsExtractorFactory
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import com.github.damontecres.wholphin.util.checkForSupport
 import com.github.damontecres.wholphin.util.profile.Codec
@@ -80,6 +88,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -889,10 +898,50 @@ class PlaybackViewModel
                                 currentPlayback = playback,
                             )
                         }
-                        player.setMediaItem(
-                            mediaItem,
-                            positionMs,
-                        )
+                        val exoPlayer = player as? ExoPlayer
+                        if (exoPlayer != null &&
+                            transcodeType != PlayMethod.DIRECT_PLAY &&
+                            useMp4TranscodeProfile && selectedAudioCodec == Codec.Audio.TRUEHD &&
+                            source.transcodingContainer.equals(Codec.Container.MP4, ignoreCase = true)
+                        ) {
+                            val dataSource = DefaultDataSource.Factory(context)
+                            val hlsSource =
+                                HlsMediaSource.Factory(dataSource)
+                                    .setExtractorFactory(TrueHdHlsExtractorFactory())
+                                    .setAllowChunklessPreparation(false)
+                                    .createMediaSource(mediaItem)
+                            val mediaSource =
+                                if (externalSubtitle != null) {
+                                    val subtitleFormat =
+                                        Format.Builder()
+                                            .setId(externalSubtitle.id)
+                                            .setSampleMimeType(externalSubtitle.mimeType)
+                                            .setLanguage(externalSubtitle.language)
+                                            .setLabel(externalSubtitle.label)
+                                            .setSelectionFlags(externalSubtitle.selectionFlags)
+                                            .build()
+                                    val parser =
+                                        currentPlayer.value?.assHandler?.let(::AssSubtitleParserFactory)
+                                            ?: DefaultSubtitleParserFactory()
+                                    if (parser.supportsFormat(subtitleFormat)) {
+                                        val subtitleSource =
+                                            ProgressiveMediaSource.Factory(
+                                                dataSource,
+                                                ExtractorsFactory {
+                                                    arrayOf(SubtitleExtractor(parser.create(subtitleFormat), subtitleFormat))
+                                                },
+                                            ).createMediaSource(MediaItem.fromUri(externalSubtitle.uri))
+                                        MergingMediaSource(hlsSource, subtitleSource)
+                                    } else {
+                                        hlsSource
+                                    }
+                                } else {
+                                    hlsSource
+                                }
+                            exoPlayer.setMediaSource(mediaSource, positionMs)
+                        } else {
+                            player.setMediaItem(mediaItem, positionMs)
+                        }
                         val onFailure: () -> Unit = {
                             viewModelScope.launchIO {
                                 changeStreams(
