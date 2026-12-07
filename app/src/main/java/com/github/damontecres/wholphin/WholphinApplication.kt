@@ -8,6 +8,9 @@ import androidx.compose.runtime.Composer
 import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.core.content.edit
 import androidx.hilt.work.HiltWorkerFactory
+import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
 import androidx.work.Configuration
 import com.github.damontecres.wholphin.util.CrashReports
 import dagger.hilt.android.HiltAndroidApp
@@ -54,8 +57,11 @@ class WholphinApplication :
         Composer.setDiagnosticStackTraceEnabled(BuildConfig.DEBUG)
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        // Jellyfin uses mlpa in HLS playlists, but Media3 1.11.1 only recognizes it in MP4 sample entries.
+        MimeTypes.registerCustomMimeType(MimeTypes.AUDIO_TRUEHD, "mlpa", C.TRACK_TYPE_AUDIO)
         if (BuildConfig.DEBUG) {
             StrictMode.setThreadPolicy(
                 StrictMode.ThreadPolicy
