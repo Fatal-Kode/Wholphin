@@ -107,9 +107,11 @@ import org.jellyfin.sdk.api.client.extensions.videoApi
 import org.jellyfin.sdk.api.sockets.subscribe
 import org.jellyfin.sdk.model.DeviceInfo
 import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.DlnaProfileType
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.MediaSegmentType
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.jellyfin.sdk.model.api.MediaStreamProtocol
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.PlayMethod
@@ -679,16 +681,44 @@ class PlaybackViewModel
                 )
                 _state.update { it.copy(maxBitrate = maxBitrate) }
 
+                val baseProfile = deviceProfileService.getOrCreateDeviceProfile(
+                    preferences.appPreferences,
+                    serverRepository.currentServer?.serverVersion,
+                )
+                val selectedAudioCodec =
+                    selectedSource?.mediaStreams
+                        ?.firstOrNull { it.type == MediaStreamType.AUDIO && it.index == audioIndex }
+                        ?.codec
+                        ?.lowercase()
+                val profile =
+                    if (transcodeInterlacedSd && enableDirectStream &&
+                        (selectedAudioCodec == Codec.Audio.DTS || selectedAudioCodec == Codec.Audio.TRUEHD)
+                    ) {
+                        baseProfile.copy(
+                            transcodingProfiles =
+                                baseProfile.transcodingProfiles.map { transcode ->
+                                    if (transcode.type == DlnaProfileType.VIDEO &&
+                                        transcode.protocol == MediaStreamProtocol.HLS &&
+                                        transcode.container == Codec.Container.TS &&
+                                        transcode.audioCodec?.split(',')?.contains(selectedAudioCodec) == true
+                                    ) {
+                                        transcode.copy(container = Codec.Container.MP4)
+                                    } else {
+                                        transcode
+                                    }
+                                },
+                        )
+                    } else {
+                        baseProfile
+                    }
+
                 val response by
                     api.mediaInfoApi
                         .getPostedPlaybackInfo(
                             itemId,
                             PlaybackInfoDto(
                                 startTimeTicks = null,
-                                deviceProfile = deviceProfileService.getOrCreateDeviceProfile(
-                                    preferences.appPreferences,
-                                    serverRepository.currentServer?.serverVersion,
-                                ),
+                                deviceProfile = profile,
                                 maxAudioChannels = null,
                                 audioStreamIndex = audioIndex,
                                 subtitleStreamIndex = subtitleIndex,
