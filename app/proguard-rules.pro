@@ -24,3 +24,9 @@
 
 # Keep external/native functions
 -keep class com.suyashbelekar.exoplayerhdrutils.libdovi.LibDovi { *; }
+
+# Keep readable stack traces for the fMP4 HLS seek crash while diagnosing TrueHD.
+-keep,allowshrinking class androidx.media3.extractor.mp4.FragmentedMp4Extractor** { *; }
+-keep,allowshrinking class androidx.media3.exoplayer.hls.HlsMediaChunk { *; }
+-keep,allowshrinking class androidx.media3.exoplayer.hls.BundledHlsMediaChunkExtractor { *; }
+-keep,allowshrinking class com.github.damontecres.wholphin.util.TrueHdChunkExtractor { *; }
