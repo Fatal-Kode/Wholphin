@@ -852,6 +852,10 @@ class PlaybackViewModel
                                 }
                             }.build()
 
+                    val usesTrueHdHls =
+                        transcodeType != PlayMethod.DIRECT_PLAY &&
+                            useMp4TranscodeProfile && selectedAudioCodec == Codec.Audio.TRUEHD &&
+                            source.transcodingContainer.equals(Codec.Container.MP4, ignoreCase = true)
                     val playback =
                         CurrentPlayback(
                             item = item,
@@ -863,6 +867,7 @@ class PlaybackViewModel
                             mediaSourceInfo = source,
                             audioIndex = audioIndex ?: TrackIndex.DISABLED,
                             subtitleIndex = subtitleIndex ?: TrackIndex.DISABLED,
+                            usesTrueHdHls = usesTrueHdHls,
                         )
 
                     preferences.appPreferences.playbackPreferences.let { prefs ->
@@ -899,11 +904,7 @@ class PlaybackViewModel
                             )
                         }
                         val exoPlayer = player as? ExoPlayer
-                        if (exoPlayer != null &&
-                            transcodeType != PlayMethod.DIRECT_PLAY &&
-                            useMp4TranscodeProfile && selectedAudioCodec == Codec.Audio.TRUEHD &&
-                            source.transcodingContainer.equals(Codec.Container.MP4, ignoreCase = true)
-                        ) {
+                        if (exoPlayer != null && usesTrueHdHls) {
                             val dataSource = DefaultDataSource.Factory(context)
                             val hlsSource =
                                 HlsMediaSource.Factory(dataSource)
@@ -1507,6 +1508,37 @@ class PlaybackViewModel
             Timber.e(error, "Playback error")
             viewModelScope.launch(WholphinDispatchers.Main + ExceptionHandler()) {
                 state.value.currentPlayback?.let {
+                    if (it.usesTrueHdHls &&
+                        generateSequence(error.cause) { cause -> cause.cause }.any { cause ->
+                            cause is NullPointerException &&
+                                cause.stackTrace.any { frame ->
+                                    frame.className == "androidx.media3.extractor.mp4.FragmentedMp4Extractor" &&
+                                        frame.methodName == "onMoovContainerAtomRead"
+                                }
+                        }
+                    ) {
+                        Timber.w("TrueHD fMP4 header could not be read. Retrying with compatible audio.")
+                        val positionMs = player.currentPosition
+                        val playWhenReady = player.playWhenReady
+                        // Claim the retry before changing streams, so an error can never loop.
+                        updateCurrentPlayback { playback -> playback?.copy(usesTrueHdHls = false) }
+                        changeStreams(
+                            item = it.item,
+                            sourceId = it.mediaSourceInfo.id,
+                            audioIndex = it.audioIndex,
+                            subtitleIndex = it.subtitleIndex,
+                            positionMs = positionMs,
+                            enableDirectPlay = false,
+                            enableDirectStream = false,
+                        )
+                        if (state.value.loading == LoadingState.Success) {
+                            player.prepare()
+                            player.playWhenReady = playWhenReady
+                            showToast(context, context.getString(R.string.truehd_seek_audio_fallback), Toast.LENGTH_SHORT)
+                        }
+                        return@launch
+                    }
+
                     when (it.playMethod) {
                         PlayMethod.TRANSCODE -> {
                             _state.update {

@@ -1072,4 +1072,5 @@
         <item quantity="other">%1$d Filters</item>
     </plurals>
     <string name="dim_hdr_osd">Dim playback controls in HDR</string>
+    <string name="truehd_seek_audio_fallback">Resuming with compatible audio after a TrueHD stream error</string>
 </resources>
