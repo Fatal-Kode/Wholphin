@@ -187,6 +187,7 @@ class PlaybackViewModel
         // Mutex & Job for changing playlist index
         private val playlistMutex = Mutex()
         private var playlistJob: Job? = null
+        private var trueHdSeekJob: Job? = null
 
         val controllerViewState =
             ControllerViewState(
@@ -227,6 +228,8 @@ class PlaybackViewModel
         }
 
         private fun disconnectPlayer() {
+            trueHdSeekJob?.cancel()
+            trueHdSeekJob = null
             if (this@PlaybackViewModel::player.isInitialized) {
                 player.removeListener(this@PlaybackViewModel)
                 (player as? ExoPlayer)?.removeAnalyticsListener(this@PlaybackViewModel)
@@ -1198,7 +1201,38 @@ class PlaybackViewModel
                 )
             }
 
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+            trueHdSeekJob?.cancel()
+            trueHdSeekJob = null
+            val playback = state.value.currentPlayback ?: return
+            if (!playback.usesTrueHdHls) return
+            val seekingPlayer = player
+            val mediaItem = seekingPlayer.currentMediaItem
+            trueHdSeekJob =
+                viewModelScope.launch(WholphinDispatchers.Main + ExceptionHandler()) {
+                    delay(8.seconds)
+                    trueHdSeekJob = null
+                    if (player === seekingPlayer &&
+                        player.currentMediaItem === mediaItem &&
+                        player.playbackState == Player.STATE_BUFFERING &&
+                        state.value.currentPlayback?.playSessionId == playback.playSessionId
+                    ) {
+                        Timber.w("TrueHD HLS seek is still buffering. Retrying with compatible audio.")
+                        retryTrueHdWithCompatibleAudio(newPosition.positionMs)
+                    }
+                }
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
+                trueHdSeekJob?.cancel()
+                trueHdSeekJob = null
+            }
             if (playbackState == Player.STATE_ENDED) {
                 Timber.v("Playback state is STATE_ENDED")
                 viewModelScope.launchDefault {
@@ -1505,6 +1539,29 @@ class PlaybackViewModel
             _state.update { it.copy(subtitleCues = cueGroup.cues) }
         }
 
+        private suspend fun retryTrueHdWithCompatibleAudio(positionMs: Long) {
+            val playback = state.value.currentPlayback ?: return
+            if (!playback.usesTrueHdHls) return
+            trueHdSeekJob?.cancel()
+            trueHdSeekJob = null
+            val playWhenReady = player.playWhenReady
+            updateCurrentPlayback { it?.copy(usesTrueHdHls = false) }
+            changeStreams(
+                item = playback.item,
+                sourceId = playback.mediaSourceInfo.id,
+                audioIndex = playback.audioIndex,
+                subtitleIndex = playback.subtitleIndex,
+                positionMs = positionMs,
+                enableDirectPlay = false,
+                enableDirectStream = false,
+            )
+            if (state.value.loading == LoadingState.Success) {
+                player.prepare()
+                player.playWhenReady = playWhenReady
+                showToast(context, context.getString(R.string.truehd_seek_audio_fallback), Toast.LENGTH_SHORT)
+            }
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             Timber.e(error, "Playback error")
             viewModelScope.launch(WholphinDispatchers.Main + ExceptionHandler()) {
@@ -1519,24 +1576,7 @@ class PlaybackViewModel
                         }
                     ) {
                         Timber.w("TrueHD fMP4 header could not be read. Retrying with compatible audio.")
-                        val positionMs = player.currentPosition
-                        val playWhenReady = player.playWhenReady
-                        // Claim the retry before changing streams, so an error can never loop.
-                        updateCurrentPlayback { playback -> playback?.copy(usesTrueHdHls = false) }
-                        changeStreams(
-                            item = it.item,
-                            sourceId = it.mediaSourceInfo.id,
-                            audioIndex = it.audioIndex,
-                            subtitleIndex = it.subtitleIndex,
-                            positionMs = positionMs,
-                            enableDirectPlay = false,
-                            enableDirectStream = false,
-                        )
-                        if (state.value.loading == LoadingState.Success) {
-                            player.prepare()
-                            player.playWhenReady = playWhenReady
-                            showToast(context, context.getString(R.string.truehd_seek_audio_fallback), Toast.LENGTH_SHORT)
-                        }
+                        retryTrueHdWithCompatibleAudio(player.currentPosition)
                         return@launch
                     }
 
