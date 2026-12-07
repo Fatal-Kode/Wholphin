@@ -21,6 +21,9 @@ jobs:
   apk:
     if: github.ref == 'refs/heads/main' && github.repository == 'Fatal-Kode/Wholphin'
     runs-on: ubuntu-latest
+    env:
+      BUILD_TOOLS_VERSION: '36.0.0'
+      NDK_VERSION: '29.0.14206865'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -32,7 +35,20 @@ jobs:
           latest_patch=$(git tag --list 'v1.2.*' | sed -n 's/^v1\.2\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1)
           patch=$((${latest_patch:-0} + 1))
           printf 'WHOLPHIN_VERSION=1.2.%s\nWHOLPHIN_VERSION_CODE=%s\n' "$patch" "$((10000 + patch))" >> "$GITHUB_ENV"
-      - uses: ./.github/actions/setup
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: zulu
+          java-version: '21'
+          cache: gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platform-tools build-tools;${{ env.BUILD_TOOLS_VERSION }} ndk;${{ env.NDK_VERSION }}"
+      - name: Add NDK to PATH
+        run: |
+          ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+          printf '%s\n' "$ndk" "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
       - name: Build release APK
         env:
           WHOLPHIN_SIGNING_BUNDLE: ${{ secrets.WHOLPHIN_SIGNING_BUNDLE }}
@@ -72,12 +88,6 @@ jobs:
               check=True,
           )
           PY
-      - name: Upload build output
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: Wholphin-release-build
-          path: app/build/outputs/apk/default/release/*.apk
-          if-no-files-found: error
       - name: Publish signed release and tag
         env:
           GH_TOKEN: ${{ github.token }}

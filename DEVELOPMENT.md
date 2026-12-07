@@ -23,6 +23,12 @@ We follow GitHub's fork & pull request model for contributions.
 
 After forking and cloning your fork, you can import the project into Android Studio.
 
+### Signed APK releases
+
+On the Fatal-Kode fork, the Wholphin release workflow builds signed APKs on a push to `main`. It can also be run manually from the Actions tab. Successful runs publish the universal APK and ABI-specific APKs to GitHub Releases.
+
+The workflow uses the existing `WHOLPHIN_SIGNING_BUNDLE` repository secret, or the four individual signing secrets `SIGNING_KEY`, `KEY_ALIAS`, `KEY_PASSWORD`, and `KEY_STORE_PASSWORD`. The bundle is a JSON object with those same four keys. `SIGNING_KEY` is the base64-encoded keystore. To restore signing access, use the existing release keystore so Android can install the new APK over an existing copy.
+
 ### Development environment
 
 It is recommended to use a recent version of [Android Studio](https://developer.android.com/studio). Make sure the [version is compatible](https://developer.android.com/build/releases/gradle-plugin#android_gradle_plugin_and_android_studio_compatibility) with Wholphin's AGP version.
