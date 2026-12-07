@@ -9,6 +9,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 
 internal class TrueHdInitDataSourceFactory(
     private val upstream: DataSource.Factory,
@@ -27,46 +28,44 @@ private class TrueHdInitDataSource(
 
     override fun open(dataSpec: DataSpec): Long {
         val length = upstream.open(dataSpec)
-        if (dataSpec.position != 0L ||
-            dataSpec.uri.lastPathSegment?.endsWith(".mp4", ignoreCase = true) != true ||
-            (length != C.LENGTH_UNSET.toLong() && length !in 16L..MAX_INIT_BYTES.toLong())
-        ) {
+        if (dataSpec.position != 0L || dataSpec.uri.lastPathSegment?.endsWith(".mp4", ignoreCase = true) != true) {
             return length
         }
 
         val packet = ByteArray(8 * 1024)
         val prefix = ByteArrayOutputStream()
-        var endOfInput = false
-        while (prefix.size() < 8) {
-            val read = upstream.read(packet, 0, 8 - prefix.size())
-            if (read == C.RESULT_END_OF_INPUT) {
-                endOfInput = true
-                break
-            }
-            prefix.write(packet, 0, read)
-        }
-
-        // Media fragments usually start with styp or moof. Only read ahead for ftyp.
-        val firstBytes = prefix.toByteArray()
-        if (firstBytes.size == 8 && String(firstBytes, 4, 4, Charsets.US_ASCII) == "ftyp") {
-            while (prefix.size() <= MAX_INIT_BYTES) {
-                val remaining = MAX_INIT_BYTES + 1 - prefix.size()
-                val read = upstream.read(packet, 0, minOf(packet.size, remaining))
-                if (read == C.RESULT_END_OF_INPUT) {
-                    endOfInput = true
-                    break
-                }
+        // Accept ftyp, styp or a bare moov. Ordinary fragments stop probing as
+        // soon as their moof is visible, even when the HTTP length is unknown.
+        var boxStart = 0
+        while (boxStart + 8 <= MAX_INIT_BYTES) {
+            while (prefix.size() < boxStart + 8) {
+                val read = upstream.read(packet, 0, minOf(packet.size, boxStart + 8 - prefix.size()))
+                if (read == C.RESULT_END_OF_INPUT) break
                 prefix.write(packet, 0, read)
             }
+            val bytes = prefix.toByteArray()
+            if (bytes.size < boxStart + 8) break
+            val size = ByteBuffer.wrap(bytes).getInt(boxStart)
+            val type = String(bytes, boxStart + 4, 4, Charsets.US_ASCII)
+            if (type == "moov") {
+                val limit = if (size in 8..(MAX_INIT_BYTES - boxStart)) boxStart + size else MAX_INIT_BYTES
+                while (prefix.size() < limit) {
+                    val read = upstream.read(packet, 0, minOf(packet.size, limit - prefix.size()))
+                    if (read == C.RESULT_END_OF_INPUT) break
+                    prefix.write(packet, 0, read)
+                }
+                break
+            }
+            if (type !in setOf("ftyp", "styp", "free") || size !in 8..(MAX_INIT_BYTES - boxStart)) break
+            boxStart += size
         }
 
         val original = prefix.toByteArray()
-        val complete = endOfInput && (length == C.LENGTH_UNSET.toLong() || length == original.size.toLong())
-        val output = if (complete) repair.repair(original) else original
+        val output = repair.repair(original)
         if (output !== original) Timber.i("Repaired an incomplete TrueHD fMP4 init header after a transcode restart")
         buffered = output
         position = 0
-        return if (complete) output.size.toLong() else length
+        return if (length == C.LENGTH_UNSET.toLong()) length else length + output.size - original.size
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {

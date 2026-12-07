@@ -1,6 +1,7 @@
 package com.github.damontecres.wholphin.util
 
 import java.nio.ByteBuffer
+import timber.log.Timber
 
 /**
  * Repairs the incomplete TrueHD init segment that FFmpeg can write when an HLS
@@ -12,16 +13,22 @@ internal class TrueHdInitRepair {
 
     @Synchronized
     fun repair(bytes: ByteArray): ByteArray {
-        val header = parse(bytes) ?: return bytes
+        val initEnd = findInitEnd(bytes) ?: return bytes
+        val header = parse(bytes.copyOf(initEnd)) ?: return bytes
         if (header.complete) {
             template = header
             return bytes
         }
-        val good = template ?: return bytes
+        val good = template
+        if (good == null) {
+            Timber.w("Incomplete TrueHD init header arrived before a valid template")
+            return bytes
+        }
         if (!good.videoDescription.contentEquals(header.videoDescription) ||
             !good.trackKeys.contentEquals(header.trackKeys) ||
             !good.audioDescription.contentEquals(header.audioDescription)
         ) {
+            Timber.w("Incomplete TrueHD init header does not match the cached track configuration")
             return bytes
         }
 
@@ -35,13 +42,48 @@ internal class TrueHdInitRepair {
             val end = prefixEnd + goodBox.end - goodTailStart
             output.putInt(brokenBox.start, end - brokenBox.start)
         }
-        return repaired
+        return repaired + bytes.copyOfRange(initEnd, bytes.size)
+    }
+
+    private fun findInitEnd(bytes: ByteArray): Int? {
+        val data = ByteBuffer.wrap(bytes)
+        var position = 0
+        while (position + 8 <= bytes.size) {
+            val size = data.getInt(position)
+            when (String(bytes, position + 4, 4, Charsets.US_ASCII)) {
+                "moov" -> {
+                    if (size in 8..(bytes.size - position)) return position + size
+                    if (size != 0) return null
+
+                    // FFmpeg stopped immediately after writing an empty dmlp box header.
+                    // The response can continue with styp/moof; do not absorb those bytes.
+                    for (end in position + 16..bytes.size) {
+                        if (data.getInt(end - 8) == 0 && data.getInt(end - 4) == 0x646D6C70 &&
+                            parse(bytes.copyOf(end))?.complete == false
+                        ) {
+                            return end
+                        }
+                    }
+                    return null
+                }
+
+                "ftyp", "styp", "free" -> {
+                    if (size !in 8..(bytes.size - position)) return null
+                    position += size
+                }
+
+                else -> return null
+            }
+        }
+        return null
     }
 
     private fun parse(bytes: ByteArray): Header? {
         val buffer = ByteBuffer.wrap(bytes)
         val top = boxes(buffer, 0, bytes.size) ?: return null
-        if (top.size != 2 || top.first().type != "ftyp" || top.last().type != "moov") return null
+        if (top.lastOrNull()?.type != "moov" ||
+            top.dropLast(1).any { it.type != "ftyp" && it.type != "styp" && it.type != "free" }
+        ) return null
         val moov = top.last()
         val movieBoxes = children(buffer, moov) ?: return null
         val tracks = movieBoxes.filter { it.type == "trak" }
