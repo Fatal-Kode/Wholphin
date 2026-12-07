@@ -690,10 +690,13 @@ class PlaybackViewModel
                         ?.firstOrNull { it.type == MediaStreamType.AUDIO && it.index == audioIndex }
                         ?.codec
                         ?.lowercase()
-                val profile =
-                    if (transcodeInterlacedSd && enableDirectStream &&
+                // VC-1 can still direct play when supported. Only its HLS transcode profile changes.
+                val useMp4TranscodeProfile =
+                    enableDirectStream &&
+                        (transcodeInterlacedSd || sourceVideo?.codec.equals(Codec.Video.VC1, ignoreCase = true)) &&
                         (selectedAudioCodec == Codec.Audio.DTS || selectedAudioCodec == Codec.Audio.TRUEHD)
-                    ) {
+                val profile =
+                    if (useMp4TranscodeProfile) {
                         baseProfile.copy(
                             transcodingProfiles =
                                 baseProfile.transcodingProfiles.map { transcode ->
