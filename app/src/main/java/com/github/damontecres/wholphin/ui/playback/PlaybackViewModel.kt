@@ -35,7 +35,6 @@ import androidx.media3.session.MediaSession
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.size.Size
-import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.data.ItemPlaybackDao
 import com.github.damontecres.wholphin.data.ItemPlaybackRepository
 import com.github.damontecres.wholphin.data.ServerRepository
@@ -79,6 +78,7 @@ import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.PlaybackItemState
 import com.github.damontecres.wholphin.util.TrackActivityPlaybackListener
 import com.github.damontecres.wholphin.util.TrueHdHlsExtractorFactory
+import com.github.damontecres.wholphin.util.TrueHdInitDataSourceFactory
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import com.github.damontecres.wholphin.util.checkForSupport
 import com.github.damontecres.wholphin.util.profile.Codec
@@ -187,7 +187,6 @@ class PlaybackViewModel
         // Mutex & Job for changing playlist index
         private val playlistMutex = Mutex()
         private var playlistJob: Job? = null
-        private var trueHdSeekJob: Job? = null
 
         val controllerViewState =
             ControllerViewState(
@@ -228,8 +227,6 @@ class PlaybackViewModel
         }
 
         private fun disconnectPlayer() {
-            trueHdSeekJob?.cancel()
-            trueHdSeekJob = null
             if (this@PlaybackViewModel::player.isInitialized) {
                 player.removeListener(this@PlaybackViewModel)
                 (player as? ExoPlayer)?.removeAnalyticsListener(this@PlaybackViewModel)
@@ -856,10 +853,6 @@ class PlaybackViewModel
                                 }
                             }.build()
 
-                    val usesTrueHdHls =
-                        transcodeType != PlayMethod.DIRECT_PLAY &&
-                            useMp4TranscodeProfile && selectedAudioCodec == Codec.Audio.TRUEHD &&
-                            source.transcodingContainer.equals(Codec.Container.MP4, ignoreCase = true)
                     val playback =
                         CurrentPlayback(
                             item = item,
@@ -871,7 +864,6 @@ class PlaybackViewModel
                             mediaSourceInfo = source,
                             audioIndex = audioIndex ?: TrackIndex.DISABLED,
                             subtitleIndex = subtitleIndex ?: TrackIndex.DISABLED,
-                            usesTrueHdHls = usesTrueHdHls,
                         )
 
                     preferences.appPreferences.playbackPreferences.let { prefs ->
@@ -908,10 +900,14 @@ class PlaybackViewModel
                             )
                         }
                         val exoPlayer = player as? ExoPlayer
-                        if (exoPlayer != null && usesTrueHdHls) {
+                        if (exoPlayer != null &&
+                            transcodeType != PlayMethod.DIRECT_PLAY &&
+                            useMp4TranscodeProfile && selectedAudioCodec == Codec.Audio.TRUEHD &&
+                            source.transcodingContainer.equals(Codec.Container.MP4, ignoreCase = true)
+                        ) {
                             val dataSource = DefaultDataSource.Factory(context)
                             val hlsSource =
-                                HlsMediaSource.Factory(dataSource)
+                                HlsMediaSource.Factory(TrueHdInitDataSourceFactory(dataSource))
                                     .setExtractorFactory(TrueHdHlsExtractorFactory())
                                     .setAllowChunklessPreparation(false)
                                     .createMediaSource(mediaItem)
@@ -1201,38 +1197,7 @@ class PlaybackViewModel
                 )
             }
 
-        override fun onPositionDiscontinuity(
-            oldPosition: Player.PositionInfo,
-            newPosition: Player.PositionInfo,
-            reason: Int,
-        ) {
-            if (reason != Player.DISCONTINUITY_REASON_SEEK) return
-            trueHdSeekJob?.cancel()
-            trueHdSeekJob = null
-            val playback = state.value.currentPlayback ?: return
-            if (!playback.usesTrueHdHls) return
-            val seekingPlayer = player
-            val mediaItem = seekingPlayer.currentMediaItem
-            trueHdSeekJob =
-                viewModelScope.launch(WholphinDispatchers.Main + ExceptionHandler()) {
-                    delay(8.seconds)
-                    trueHdSeekJob = null
-                    if (player === seekingPlayer &&
-                        player.currentMediaItem === mediaItem &&
-                        player.playbackState == Player.STATE_BUFFERING &&
-                        state.value.currentPlayback?.playSessionId == playback.playSessionId
-                    ) {
-                        Timber.w("TrueHD HLS seek is still buffering. Retrying with compatible audio.")
-                        retryTrueHdWithCompatibleAudio(newPosition.positionMs)
-                    }
-                }
-        }
-
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
-                trueHdSeekJob?.cancel()
-                trueHdSeekJob = null
-            }
             if (playbackState == Player.STATE_ENDED) {
                 Timber.v("Playback state is STATE_ENDED")
                 viewModelScope.launchDefault {
@@ -1539,47 +1504,10 @@ class PlaybackViewModel
             _state.update { it.copy(subtitleCues = cueGroup.cues) }
         }
 
-        private suspend fun retryTrueHdWithCompatibleAudio(positionMs: Long) {
-            val playback = state.value.currentPlayback ?: return
-            if (!playback.usesTrueHdHls) return
-            trueHdSeekJob?.cancel()
-            trueHdSeekJob = null
-            val playWhenReady = player.playWhenReady
-            updateCurrentPlayback { it?.copy(usesTrueHdHls = false) }
-            changeStreams(
-                item = playback.item,
-                sourceId = playback.mediaSourceInfo.id,
-                audioIndex = playback.audioIndex,
-                subtitleIndex = playback.subtitleIndex,
-                positionMs = positionMs,
-                enableDirectPlay = false,
-                enableDirectStream = false,
-            )
-            if (state.value.loading == LoadingState.Success) {
-                player.prepare()
-                player.playWhenReady = playWhenReady
-                showToast(context, context.getString(R.string.truehd_seek_audio_fallback), Toast.LENGTH_SHORT)
-            }
-        }
-
         override fun onPlayerError(error: PlaybackException) {
             Timber.e(error, "Playback error")
             viewModelScope.launch(WholphinDispatchers.Main + ExceptionHandler()) {
                 state.value.currentPlayback?.let {
-                    if (it.usesTrueHdHls &&
-                        generateSequence(error.cause) { cause -> cause.cause }.any { cause ->
-                            cause is NullPointerException &&
-                                cause.stackTrace.any { frame ->
-                                    frame.className == "androidx.media3.extractor.mp4.FragmentedMp4Extractor" &&
-                                        frame.methodName == "onMoovContainerAtomRead"
-                                }
-                        }
-                    ) {
-                        Timber.w("TrueHD fMP4 header could not be read. Retrying with compatible audio.")
-                        retryTrueHdWithCompatibleAudio(player.currentPosition)
-                        return@launch
-                    }
-
                     when (it.playMethod) {
                         PlayMethod.TRANSCODE -> {
                             _state.update {

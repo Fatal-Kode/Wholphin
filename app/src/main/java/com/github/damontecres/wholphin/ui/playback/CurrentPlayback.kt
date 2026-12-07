@@ -30,7 +30,6 @@ data class CurrentPlayback(
     val subtitleDelay: Duration = Duration.ZERO,
     val audioIndex: Int = TrackIndex.UNSPECIFIED,
     val subtitleIndex: Int = TrackIndex.UNSPECIFIED,
-    val usesTrueHdHls: Boolean = false,
 ) {
     val audioIndexEnabled = audioIndex >= 0
     val subtitleIndexEnabled = subtitleIndex >= 0
