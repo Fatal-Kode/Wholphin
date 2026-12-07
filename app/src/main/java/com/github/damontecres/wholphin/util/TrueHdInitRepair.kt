@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.util
 
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import timber.log.Timber
 
@@ -13,41 +14,58 @@ internal class TrueHdInitRepair {
 
     @Synchronized
     fun repair(bytes: ByteArray): ByteArray {
-        val initEnd = findInitEnd(bytes) ?: return bytes
-        val header = parse(bytes.copyOf(initEnd)) ?: return bytes
-        if (header.complete) {
-            template = header
-            return bytes
+        var start = 0
+        var copiedThrough = 0
+        val output = ByteArrayOutputStream()
+        // A restarted response can prefix multiple init headers before its first fragment.
+        while (start < bytes.size) {
+            val end = findInitEnd(bytes, start) ?: break
+            val header = parse(bytes.copyOfRange(start, end)) ?: break
+            if (header.complete) {
+                template = header
+            } else {
+                val repaired = repairHeader(header) ?: break
+                output.write(bytes, copiedThrough, start - copiedThrough)
+                output.write(repaired)
+                copiedThrough = end
+            }
+            start = end
         }
+        if (copiedThrough == 0) return bytes
+        output.write(bytes, copiedThrough, bytes.size - copiedThrough)
+        return output.toByteArray()
+    }
+
+    private fun repairHeader(header: Header): ByteArray? {
         val good = template
         if (good == null) {
             Timber.w("Incomplete TrueHD init header arrived before a valid template")
-            return bytes
+            return null
         }
         if (!good.videoDescription.contentEquals(header.videoDescription) ||
             !good.trackKeys.contentEquals(header.trackKeys) ||
             !good.audioDescription.contentEquals(header.audioDescription)
         ) {
             Timber.w("Incomplete TrueHD init header does not match the cached track configuration")
-            return bytes
+            return null
         }
 
         // Keep the restarted stream's edit lists and track headers. Only replace
         // the unfinished audio description and append the missing fragment defaults.
         val prefixEnd = header.audioBoxes.last().start
         val goodTailStart = good.audioBoxes.last().start
-        val repaired = bytes.copyOfRange(0, prefixEnd) + good.bytes.copyOfRange(goodTailStart, good.bytes.size)
+        val repaired = header.bytes.copyOfRange(0, prefixEnd) + good.bytes.copyOfRange(goodTailStart, good.bytes.size)
         val output = ByteBuffer.wrap(repaired)
         for ((brokenBox, goodBox) in header.audioBoxes.zip(good.audioBoxes)) {
             val end = prefixEnd + goodBox.end - goodTailStart
             output.putInt(brokenBox.start, end - brokenBox.start)
         }
-        return repaired + bytes.copyOfRange(initEnd, bytes.size)
+        return repaired
     }
 
-    private fun findInitEnd(bytes: ByteArray): Int? {
+    private fun findInitEnd(bytes: ByteArray, start: Int): Int? {
         val data = ByteBuffer.wrap(bytes)
-        var position = 0
+        var position = start
         while (position + 8 <= bytes.size) {
             val size = data.getInt(position)
             when (String(bytes, position + 4, 4, Charsets.US_ASCII)) {
@@ -59,7 +77,7 @@ internal class TrueHdInitRepair {
                     // The response can continue with styp/moof; do not absorb those bytes.
                     for (end in position + 16..bytes.size) {
                         if (data.getInt(end - 8) == 0 && data.getInt(end - 4) == 0x646D6C70 &&
-                            parse(bytes.copyOf(end))?.complete == false
+                            parse(bytes.copyOfRange(start, end))?.complete == false
                         ) {
                             return end
                         }
