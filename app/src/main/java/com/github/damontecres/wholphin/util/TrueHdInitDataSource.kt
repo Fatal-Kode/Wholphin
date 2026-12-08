@@ -30,7 +30,10 @@ private class TrueHdInitDataSource(
         val length = upstream.open(dataSpec)
         val isMp4 = dataSpec.uri.lastPathSegment?.endsWith(".mp4", ignoreCase = true) == true
         if (dataSpec.position != 0L || !isMp4) {
-            Timber.w("TrueHD init probe skipped: offset=${dataSpec.position}, MP4 response=$isMp4")
+            Timber.w(
+                "TrueHD init probe skipped: uri=${dataSpec.uri.lastPathSegment}, offset=${dataSpec.position}, " +
+                    "requestLength=${dataSpec.length}, responseLength=$length, MP4 response=$isMp4",
+            )
             return length
         }
 
@@ -71,7 +74,19 @@ private class TrueHdInitDataSource(
         val original = prefix.toByteArray()
         if (original.size < 8) Timber.w("TrueHD init probe ended before a box header: length=$length, bytes=${original.size}")
         val output = repair.repair(original)
-        if (output !== original) Timber.i("Repaired an incomplete TrueHD fMP4 init header after a transcode restart")
+        // One line per MP4 request so a seek/resume crash can be matched to the exact response.
+        Timber.i(
+            "TrueHD mp4 open: uri=${dataSpec.uri.lastPathSegment}, requestLength=${dataSpec.length}, " +
+                "responseLength=$length, probed=${original.size}, repaired=${output !== original}, " +
+                "head=${original.copyOf(minOf(original.size, 48)).joinToString("") { "%02x".format(it) }}",
+        )
+        if (output !== original) {
+            Timber.i(
+                "Repaired an incomplete TrueHD fMP4 init header after a transcode restart " +
+                    "(${original.size} -> ${output.size} bytes), repaired hex=" +
+                    output.copyOf(minOf(output.size, 2048)).joinToString("") { "%02x".format(it) },
+            )
+        }
         buffered = output
         position = 0
         return if (length == C.LENGTH_UNSET.toLong()) length else length + output.size - original.size
