@@ -187,7 +187,7 @@ private fun CurrentPlayback.debugTracks(): List<TrackSupport> {
     val copiedTrueHd = transcodeInfo?.let {
         it.isAudioDirect == true && it.audioCodec.equals("truehd", ignoreCase = true)
     } == true
-    val sourceAudio = mediaSourceInfo.mediaStreams.firstOrNull {
+    val sourceAudio = mediaSourceInfo.mediaStreams?.firstOrNull {
         it.type == MediaStreamType.AUDIO && it.index == audioIndex
     }?.takeIf { it.codec.equals("truehd", ignoreCase = true) }
 
