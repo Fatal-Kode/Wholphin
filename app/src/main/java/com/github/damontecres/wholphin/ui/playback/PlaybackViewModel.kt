@@ -709,11 +709,16 @@ class PlaybackViewModel
                         ?.firstOrNull { it.type == MediaStreamType.AUDIO && it.index == audioIndex }
                         ?.codec
                         ?.lowercase()
+                // Use ISO PCM in fMP4 for supported PCM tracks when only video needs deinterlacing.
+                val usePcmMp4TranscodeProfile =
+                    transcodeInterlacedSd &&
+                        (selectedAudioCodec == Codec.Audio.PCM_S16LE || selectedAudioCodec == Codec.Audio.PCM_S24LE)
                 // VC-1 can still direct play when supported. Only its HLS transcode profile changes.
-                val useMp4TranscodeProfile =
-                    enableDirectStream &&
-                        (transcodeInterlacedSd || sourceVideo?.codec.equals(Codec.Video.VC1, ignoreCase = true)) &&
+                val useSurroundMp4TranscodeProfile =
+                    (transcodeInterlacedSd || sourceVideo?.codec.equals(Codec.Video.VC1, ignoreCase = true)) &&
                         (selectedAudioCodec == Codec.Audio.DTS || selectedAudioCodec == Codec.Audio.TRUEHD)
+                val useMp4TranscodeProfile =
+                    enableDirectStream && (usePcmMp4TranscodeProfile || useSurroundMp4TranscodeProfile)
                 val profile =
                     if (useMp4TranscodeProfile) {
                         baseProfile.copy(
@@ -912,15 +917,19 @@ class PlaybackViewModel
                         trueHdHlsItem = null
                         if (exoPlayer != null &&
                             transcodeType != PlayMethod.DIRECT_PLAY &&
-                            useMp4TranscodeProfile && selectedAudioCodec == Codec.Audio.TRUEHD &&
+                            useMp4TranscodeProfile && (usePcmMp4TranscodeProfile || selectedAudioCodec == Codec.Audio.TRUEHD) &&
                             source.transcodingContainer.equals(Codec.Container.MP4, ignoreCase = true)
                         ) {
                             val dataSource = DefaultDataSource.Factory(context)
-                            val hlsSource =
-                                HlsMediaSource.Factory(TrueHdInitDataSourceFactory(dataSource))
-                                    .setExtractorFactory(TrueHdHlsExtractorFactory())
-                                    .setAllowChunklessPreparation(false)
-                                    .createMediaSource(mediaItem)
+                            val usesTrueHd = selectedAudioCodec == Codec.Audio.TRUEHD
+                            val hlsFactory =
+                                if (usesTrueHd) {
+                                    HlsMediaSource.Factory(TrueHdInitDataSourceFactory(dataSource))
+                                        .setExtractorFactory(TrueHdHlsExtractorFactory())
+                                } else {
+                                    HlsMediaSource.Factory(dataSource)
+                                }
+                            val hlsSource = hlsFactory.setAllowChunklessPreparation(false).createMediaSource(mediaItem)
                             val mediaSource =
                                 if (externalSubtitle != null) {
                                     val subtitleFormat =
@@ -949,7 +958,7 @@ class PlaybackViewModel
                                 } else {
                                     hlsSource
                                 }
-                            trueHdHlsItem = mediaItem
+                            if (usesTrueHd) trueHdHlsItem = mediaItem
                             exoPlayer.setMediaSource(mediaSource, positionMs)
                         } else {
                             player.setMediaItem(mediaItem, positionMs)
