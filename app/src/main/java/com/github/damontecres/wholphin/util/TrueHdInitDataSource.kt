@@ -7,9 +7,10 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import timber.log.Timber
-import java.io.ByteArrayOutputStream
+import java.io.EOFException
+import java.io.IOException
 import java.nio.ByteBuffer
+import timber.log.Timber
 
 internal class TrueHdInitDataSourceFactory(
     private val upstream: DataSource.Factory,
@@ -23,88 +24,161 @@ private class TrueHdInitDataSource(
     private val upstream: DataSource,
     private val repair: TrueHdInitRepair,
 ) : DataSource by upstream {
-    private var buffered: ByteArray? = null
+    private val probe by lazy { ByteArray(MAX_INIT_BYTES) }
+    private var raw = byteArrayOf()
+    private var rawPosition = 0
+    private var rawRemaining = C.LENGTH_UNSET.toLong()
+    private var buffered = byteArrayOf()
     private var position = 0
+    private var probeNext = false
+
+    // HLS retries on the same data source using positions in the repaired byte
+    // stream. Reopen the original request and replay that stream to the offset.
+    private var originalRequest: DataSpec? = null
+    private var repairedRequest = false
+    private val initPrefixes = mutableListOf<Pair<ByteArray, ByteArray>>()
+    private var initIndex = 0
 
     override fun open(dataSpec: DataSpec): Long {
-        val length = upstream.open(dataSpec)
-        val isMp4 = dataSpec.uri.lastPathSegment?.endsWith(".mp4", ignoreCase = true) == true
-        if (dataSpec.position != 0L || !isMp4) {
-            Timber.w(
-                "TrueHD init probe skipped: uri=${dataSpec.uri.lastPathSegment}, offset=${dataSpec.position}, " +
-                    "requestLength=${dataSpec.length}, responseLength=$length, MP4 response=$isMp4",
-            )
-            return length
+        val previous = originalRequest
+        if (dataSpec.position > 0 && repairedRequest && previous != null && previous.uri == dataSpec.uri && previous.key == dataSpec.key) {
+            openOriginal(previous)
+            val discard = ByteArray(8192)
+            var skipped = 0L
+            while (skipped < dataSpec.position) {
+                val count = read(discard, 0, minOf(discard.size.toLong(), dataSpec.position - skipped).toInt())
+                if (count == C.RESULT_END_OF_INPUT) throw EOFException("TrueHD retry exceeded the repaired response")
+                skipped += count
+            }
+            return C.LENGTH_UNSET.toLong()
         }
 
-        val probeLimit =
-            if (length == C.LENGTH_UNSET.toLong()) {
-                MAX_INIT_BYTES
-            } else {
-                minOf(length, MAX_INIT_BYTES.toLong()).toInt()
-            }
-        val packet = ByteArray(8 * 1024)
-        val prefix = ByteArrayOutputStream()
-        // Accept ftyp, styp or a bare moov. Ordinary fragments stop probing as
-        // soon as their moof is visible, even when the HTTP length is unknown.
+        originalRequest = dataSpec
+        repairedRequest = false
+        initPrefixes.clear()
+        return openOriginal(dataSpec)
+    }
+
+    private fun openOriginal(dataSpec: DataSpec): Long {
+        initIndex = 0
+        val length = upstream.open(dataSpec)
+        rawRemaining = length
+        if (dataSpec.position != 0L || dataSpec.uri.lastPathSegment?.endsWith(".mp4", ignoreCase = true) != true) {
+            return length
+        }
+        probeNext = true
+        probePrefix()
+        Timber.d(
+            "TrueHD MP4 open: uri=${dataSpec.uri.lastPathSegment}, responseLength=$length, repaired=$repairedRequest",
+        )
+        return if (probeNext || repairedRequest) C.LENGTH_UNSET.toLong() else length
+    }
+
+    private fun probePrefix() {
+        var count = 0
         var boxStart = 0
-        while (boxStart + 8 <= probeLimit) {
-            while (prefix.size() < boxStart + 8) {
-                val read = upstream.read(packet, 0, minOf(packet.size, boxStart + 8 - prefix.size()))
+        var initEnd = 0
+
+        fun fill(target: Int) {
+            while (count < target) {
+                val read = readRaw(probe, count, target - count)
                 if (read == C.RESULT_END_OF_INPUT) break
-                prefix.write(packet, 0, read)
+                count += read
             }
-            val bytes = prefix.toByteArray()
-            if (bytes.size < boxStart + 8) break
-            val size = ByteBuffer.wrap(bytes).getInt(boxStart)
-            val type = String(bytes, boxStart + 4, 4, Charsets.US_ASCII)
+        }
+
+        val data = ByteBuffer.wrap(probe)
+        while (boxStart <= probe.size - 8) {
+            fill(boxStart + 8)
+            if (count < boxStart + 8) break
+            val size = data.getInt(boxStart)
+            val type = String(probe, boxStart + 4, 4, Charsets.US_ASCII)
             if (type == "moov") {
-                val limit = if (size in 8..(probeLimit - boxStart)) boxStart + size else probeLimit
-                while (prefix.size() < limit) {
-                    val read = upstream.read(packet, 0, minOf(packet.size, limit - prefix.size()))
-                    if (read == C.RESULT_END_OF_INPUT) break
-                    prefix.write(packet, 0, read)
+                if (size in 8..(probe.size - boxStart)) {
+                    fill(boxStart + size)
+                    if (count == boxStart + size) initEnd = count
+                } else if (size == 0) {
+                    var scanFrom = boxStart + 16
+                    while (count < probe.size) {
+                        val read = readRaw(probe, count, minOf(8192, probe.size - count))
+                        if (read == C.RESULT_END_OF_INPUT) break
+                        count += read
+                        for (end in scanFrom..count) {
+                            if (data.getInt(end - 8) == 0 && data.getInt(end - 4) == 0x646D6C70 &&
+                                repair.matchesTruncatedInit(probe, end)
+                            ) {
+                                initEnd = end
+                                break
+                            }
+                        }
+                        if (initEnd != 0) break
+                        scanFrom = maxOf(scanFrom, count + 1)
+                    }
                 }
                 break
             }
-            if (type !in setOf("ftyp", "styp", "free") || size !in 8..(probeLimit - boxStart)) break
+            if (type !in setOf("ftyp", "styp", "free") || size !in 8..(probe.size - boxStart)) break
             boxStart += size
         }
 
-        val original = prefix.toByteArray()
-        if (original.size < 8) Timber.w("TrueHD init probe ended before a box header: length=$length, bytes=${original.size}")
-        val output = repair.repair(original)
-        // One line per MP4 request so a seek/resume crash can be matched to the exact response.
-        Timber.i(
-            "TrueHD mp4 open: uri=${dataSpec.uri.lastPathSegment}, requestLength=${dataSpec.length}, " +
-                "responseLength=$length, probed=${original.size}, repaired=${output !== original}, " +
-                "head=${original.copyOf(minOf(original.size, 48)).joinToString("") { "%02x".format(it) }}",
-        )
-        if (output !== original) {
-            Timber.i(
-                "Repaired an incomplete TrueHD fMP4 init header after a transcode restart " +
-                    "(${original.size} -> ${output.size} bytes), repaired hex=" +
-                    output.copyOf(minOf(output.size, 2048)).joinToString("") { "%02x".format(it) },
-            )
-        }
-        buffered = output
+        val input = probe.copyOf(if (initEnd == 0) count else initEnd)
+        buffered =
+            if (initEnd == 0) {
+                input
+            } else {
+                val saved = initPrefixes.getOrNull(initIndex++)
+                if (saved == null) {
+                    repair.repair(input).also { initPrefixes.add(input to it) }
+                } else {
+                    if (!saved.first.contentEquals(input)) throw IOException("TrueHD init changed while retrying the response")
+                    saved.second
+                }
+            }
         position = 0
-        return if (length == C.LENGTH_UNSET.toLong()) length else length + output.size - original.size
+        probeNext = initEnd != 0
+        if (initEnd in 1 until count) {
+            raw = probe.copyOfRange(initEnd, count) + raw.copyOfRange(rawPosition, raw.size)
+            rawPosition = 0
+        }
+        if (buffered !== input) {
+            repairedRequest = true
+            Timber.i("Repaired an incomplete TrueHD fMP4 init header (${input.size} -> ${buffered.size} bytes)")
+        }
+    }
+
+    private fun readRaw(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (rawPosition < raw.size) {
+            val count = minOf(length, raw.size - rawPosition)
+            raw.copyInto(buffer, offset, rawPosition, rawPosition + count)
+            rawPosition += count
+            return count
+        }
+        if (rawRemaining == 0L) return C.RESULT_END_OF_INPUT
+        val count = upstream.read(
+            buffer,
+            offset,
+            if (rawRemaining == C.LENGTH_UNSET.toLong()) length else minOf(length.toLong(), rawRemaining).toInt(),
+        )
+        if (count > 0 && rawRemaining != C.LENGTH_UNSET.toLong()) rawRemaining -= count
+        return count
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
-        val current = buffered
-        if (current == null || position == current.size) return upstream.read(buffer, offset, length)
-        val count = minOf(length, current.size - position)
-        current.copyInto(buffer, offset, position, position + count)
+        if (position == buffered.size && probeNext) probePrefix()
+        if (position == buffered.size) return readRaw(buffer, offset, length)
+        val count = minOf(length, buffered.size - position)
+        buffered.copyInto(buffer, offset, position, position + count)
         position += count
         return count
     }
 
     override fun close() {
-        buffered = null
+        raw = byteArrayOf()
+        rawPosition = 0
+        buffered = byteArrayOf()
         position = 0
+        probeNext = false
         upstream.close()
     }
 }

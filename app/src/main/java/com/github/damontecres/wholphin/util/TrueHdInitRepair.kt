@@ -103,6 +103,11 @@ internal class TrueHdInitRepair {
         return output.array()
     }
 
+    // The data source can stop reading as soon as a complete broken init is
+    // available, even if the HTTP response stays open waiting for media.
+    fun matchesTruncatedInit(bytes: ByteArray, end: Int): Boolean =
+        parse(bytes.copyOf(end))?.complete == false
+
     private fun findInitEnd(bytes: ByteArray, start: Int): Int? {
         val data = ByteBuffer.wrap(bytes)
         var position = start
