@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.ProvideTextStyle
@@ -48,6 +49,7 @@ import org.jellyfin.sdk.model.api.MediaProtocol
 import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.api.MediaSourceType
 import org.jellyfin.sdk.model.api.MediaStreamProtocol
+import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.PlayMethod
 import org.jellyfin.sdk.model.api.TranscodeReason
 import org.jellyfin.sdk.model.api.TranscodingInfo
@@ -56,6 +58,7 @@ import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
 @Composable
+@OptIn(UnstableApi::class)
 fun PlaybackDebugOverlay(
     analyticsState: AnalyticsState,
     currentPlayback: CurrentPlayback?,
@@ -78,7 +81,7 @@ fun PlaybackDebugOverlay(
             value =
                 display?.mode?.let {
                     val rate = String.format(Locale.getDefault(), "%.3f", it.refreshRate)
-                    "${it.physicalWidth}x${it.physicalHeight}@${rate}fps, id=${it.modeId}"
+                    "${it.physicalWidth}x${it.physicalHeight} @ $rate Hz, id=${it.modeId}"
                 }
             delay(10.seconds)
         }
@@ -120,7 +123,7 @@ fun PlaybackDebugOverlay(
                             add("Play method:" to currentPlayback?.playMethod?.serialName)
                             if (currentPlayback?.backend == PlayerBackend.EXO_PLAYER) {
                                 add("Video Decoder:" to currentPlayback.videoDecoder)
-                                add("Audio Decoder:" to (currentPlayback.audioDecoder ?: "Non-ExoPlayer"))
+                                add("Audio Decoder:" to (currentPlayback.audioDecoder ?: "—"))
                             }
                             add("Display Mode: " to displayMode)
                         }
@@ -131,8 +134,8 @@ fun PlaybackDebugOverlay(
                 SimpleTable(
                     rows =
                         listOf(
-                            "Bitrate: " to analyticsState.bitrate,
-                            "Bitrate (est): " to analyticsState.bitrateEstimate,
+                            "Download speed:" to analyticsState.bitrate,
+                            "Bandwidth est.:" to analyticsState.bitrateEstimate,
                             "Dropped frames: " to analyticsState.droppedFrames,
                             "Memory" to memoryUsed,
                         ),
@@ -143,18 +146,25 @@ fun PlaybackDebugOverlay(
                     SimpleTable(
                         listOf(
                             "Reason:" to info.transcodeReasons.joinToString(", "),
-                            "HW Accel:" to info.hardwareAccelerationType?.toString(),
+                            "Server accel.:" to info.hardwareAccelerationType?.toString(),
                             "Container:" to info.container,
-                            "Bitrate:" to info.bitrate?.let { formatBitrate(it) },
+                            "Stream bitrate:" to info.bitrate?.let { formatBitrate(it) },
+                            "Encode speed:" to info.framerate?.let { "$it fps" },
+                            "Transcoded:" to info.completionPercentage?.let {
+                                String.format(Locale.getDefault(), "%.1f%%", it)
+                            },
                         ),
                         modifier = Modifier.weight(1f, fill = false),
                         keyWidth = 64.dp,
                     )
                     SimpleTable(
                         listOf(
-                            "Video:" to "${info.videoCodec}, ${info.width}x${info.height}",
+                            "Video:" to listOfNotNull(
+                                info.videoCodec,
+                                info.width?.let { width -> info.height?.let { height -> "${width}x${height}" } },
+                            ).joinToString(", "),
                             "Video Direct:" to info.isVideoDirect.toString(),
-                            "Audio:" to "${info.audioCodec}, ch=${info.audioChannels}",
+                            "Audio:" to listOfNotNull(info.audioCodec, info.audioChannels?.let { "ch=$it" }).joinToString(", "),
                             "Audio Direct:" to info.isAudioDirect.toString(),
                         ),
                         modifier = Modifier.weight(1f, fill = false),
@@ -169,6 +179,56 @@ fun PlaybackDebugOverlay(
                 textStyle = textStyle,
             )
         }
+    }
+}
+
+@OptIn(UnstableApi::class)
+private fun CurrentPlayback.debugTracks(): List<TrackSupport> {
+    val copiedTrueHd = transcodeInfo?.let {
+        it.isAudioDirect == true && it.audioCodec.equals("truehd", ignoreCase = true)
+    } == true
+    val sourceAudio = mediaSourceInfo.mediaStreams.firstOrNull {
+        it.type == MediaStreamType.AUDIO && it.index == audioIndex
+    }?.takeIf { it.codec.equals("truehd", ignoreCase = true) }
+
+    return tracks.map { track ->
+        val format = track.format
+        val mime = format.sampleMimeType
+        val trueHd = mime == MimeTypes.AUDIO_TRUEHD
+        val selectedCopy = track.type == TrackType.AUDIO && track.selected && trueHd && copiedTrueHd
+        val trueHdMp4 = trueHd && playMethod != PlayMethod.DIRECT_PLAY &&
+            mediaSourceInfo.transcodingContainer.equals("mp4", ignoreCase = true)
+        val channelCount =
+            if (selectedCopy) {
+                transcodeInfo?.audioChannels?.takeIf { it > 0 } ?: sourceAudio?.channels?.takeIf { it > 0 }
+            } else if (trueHdMp4) {
+                // Media3 uses a stereo placeholder for TrueHD in MP4.
+                null
+            } else {
+                format.channelCount.takeIf { it > 0 }
+            }
+        val sampleRate = format.sampleRate.takeIf { it > 0 }
+        val language = format.language?.takeUnless { it.isBlank() || it == "und" }
+            ?: sourceAudio?.language?.takeIf { selectedCopy && it.isNotBlank() && it != "und" }
+
+        val labels = when (track.type) {
+            TrackType.AUDIO -> buildList {
+                addAll(track.labels.filterNot { it.startsWith("channels=") || it.startsWith("lang=") })
+                channelCount?.let { add("channels=$it") }
+                sampleRate?.let { add("$it Hz") }
+                language?.let { add("lang=$it") }
+            }
+            TrackType.VIDEO -> track.labels + listOfNotNull(
+                format.frameRate.takeIf { it.isFinite() && it > 0 }?.let {
+                    String.format(Locale.getDefault(), "%.3f fps", it)
+                },
+            )
+            else -> track.labels
+        }
+        track.copy(
+            codecs = track.codecs?.takeIf { it.isNotBlank() } ?: if (trueHd) "TrueHD" else mime,
+            labels = labels,
+        )
     }
 }
 
@@ -191,7 +251,7 @@ fun SimpleTable(
                     modifier = Modifier.width(keyWidth),
                 )
                 Text(
-                    text = it.second.toString(),
+                    text = it.second?.toString()?.ifBlank { "—" } ?: "—",
                     modifier = Modifier,
                 )
             }
