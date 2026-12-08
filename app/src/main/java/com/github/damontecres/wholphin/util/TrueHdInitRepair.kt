@@ -38,10 +38,7 @@ internal class TrueHdInitRepair {
 
     private fun repairHeader(header: Header): ByteArray? {
         val good = template
-        if (good == null) {
-            Timber.w("Incomplete TrueHD init header arrived before a valid template")
-            return null
-        }
+        if (good == null) return repairWithoutTemplate(header)
         if (!good.videoDescription.contentEquals(header.videoDescription) ||
             !good.trackKeys.contentEquals(header.trackKeys) ||
             !good.audioDescription.contentEquals(header.audioDescription)
@@ -61,6 +58,39 @@ internal class TrueHdInitRepair {
             output.putInt(brokenBox.start, end - brokenBox.start)
         }
         return repaired
+    }
+
+    private fun repairWithoutTemplate(header: Header): ByteArray {
+        // Media3 1.11.1 uses the presence of dmlp to read the 32-bit sample
+        // rate from mlpa. It does not read the dmlp payload.
+        val dmlpStart = header.bytes.size - 8
+        val dmlpSize = 18
+        val audioEnd = dmlpStart + dmlpSize
+        val videoTrackId = header.trackKeys[0]
+        val audioTrackId = header.trackKeys[2]
+        val trexSize = 32
+        val mvexSize = 8 + 2 * trexSize
+        val output = ByteBuffer.allocate(audioEnd + mvexSize)
+        output.put(header.bytes, 0, header.bytes.size)
+        output.putInt(dmlpStart, dmlpSize)
+        output.position(audioEnd)
+        output.putInt(mvexSize)
+        output.putInt(0x6D766578) // mvex
+        for (trackId in intArrayOf(videoTrackId, audioTrackId)) {
+            output.putInt(trexSize)
+            output.putInt(0x74726578) // trex
+            output.putInt(0) // version and flags
+            output.putInt(trackId)
+            output.putInt(1) // default sample description index
+            // FFmpeg's fragment headers and runs carry these sample fields.
+            repeat(3) { output.putInt(0) }
+        }
+        for (box in header.audioBoxes) {
+            val end = if (box.type == "moov") output.capacity() else audioEnd
+            output.putInt(box.start, end - box.start)
+        }
+        Timber.i("Rebuilt missing TrueHD fragment defaults for tracks $videoTrackId and $audioTrackId without a cached init")
+        return output.array()
     }
 
     private fun findInitEnd(bytes: ByteArray, start: Int): Int? {
@@ -108,10 +138,11 @@ internal class TrueHdInitRepair {
         if (tracks.size != 2) return null
         val video = track(buffer, tracks[0]) ?: return null
         val audio = track(buffer, tracks[1]) ?: return null
+        if (video.id <= 0 || audio.id <= 0 || video.id == audio.id) return null
         if (video.entry.type !in setOf("avc1", "avc3", "hvc1", "hev1") || audio.entry.type != "mlpa") return null
 
         val audioHeaderEnd = audio.entry.start + 36
-        if (audioHeaderEnd > audio.entry.end) return null
+        if (audioHeaderEnd > audio.entry.end || buffer.getInt(audioHeaderEnd - 4) <= 0) return null
         val mlpConfig = boxes(buffer, audioHeaderEnd, audio.entry.end)?.singleOrNull { it.type == "dmlp" } ?: return null
         val fragmentDefaults = movieBoxes.singleOrNull { it.type == "mvex" }
         val complete = !mlpConfig.openEnded && mlpConfig.end - mlpConfig.start >= 18 && fragmentDefaults != null

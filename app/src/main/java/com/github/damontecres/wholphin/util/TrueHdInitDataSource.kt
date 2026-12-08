@@ -32,12 +32,18 @@ private class TrueHdInitDataSource(
             return length
         }
 
+        val probeLimit =
+            if (length == C.LENGTH_UNSET.toLong()) {
+                MAX_INIT_BYTES
+            } else {
+                minOf(length, MAX_INIT_BYTES.toLong()).toInt()
+            }
         val packet = ByteArray(8 * 1024)
         val prefix = ByteArrayOutputStream()
         // Accept ftyp, styp or a bare moov. Ordinary fragments stop probing as
         // soon as their moof is visible, even when the HTTP length is unknown.
         var boxStart = 0
-        while (boxStart + 8 <= MAX_INIT_BYTES) {
+        while (boxStart + 8 <= probeLimit) {
             while (prefix.size() < boxStart + 8) {
                 val read = upstream.read(packet, 0, minOf(packet.size, boxStart + 8 - prefix.size()))
                 if (read == C.RESULT_END_OF_INPUT) break
@@ -48,7 +54,7 @@ private class TrueHdInitDataSource(
             val size = ByteBuffer.wrap(bytes).getInt(boxStart)
             val type = String(bytes, boxStart + 4, 4, Charsets.US_ASCII)
             if (type == "moov") {
-                val limit = if (size in 8..(MAX_INIT_BYTES - boxStart)) boxStart + size else MAX_INIT_BYTES
+                val limit = if (size in 8..(probeLimit - boxStart)) boxStart + size else probeLimit
                 while (prefix.size() < limit) {
                     val read = upstream.read(packet, 0, minOf(packet.size, limit - prefix.size()))
                     if (read == C.RESULT_END_OF_INPUT) break
@@ -56,7 +62,7 @@ private class TrueHdInitDataSource(
                 }
                 break
             }
-            if (type !in setOf("ftyp", "styp", "free") || size !in 8..(MAX_INIT_BYTES - boxStart)) break
+            if (type !in setOf("ftyp", "styp", "free") || size !in 8..(probeLimit - boxStart)) break
             boxStart += size
         }
 
