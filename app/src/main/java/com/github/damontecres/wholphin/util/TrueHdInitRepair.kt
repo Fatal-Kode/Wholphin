@@ -20,11 +20,17 @@ internal class TrueHdInitRepair {
         // A restarted response can prefix multiple init headers before its first fragment.
         while (start < bytes.size) {
             val end = findInitEnd(bytes, start) ?: break
-            val header = parse(bytes.copyOfRange(start, end)) ?: break
+            val header = parse(bytes.copyOfRange(start, end)) ?: run {
+                logRejectedInit(bytes, start, "unrecognized moov layout")
+                break
+            }
             if (header.complete) {
                 template = header
             } else {
-                val repaired = repairHeader(header) ?: break
+                val repaired = repairHeader(header) ?: run {
+                    logRejectedInit(bytes, start, "cached template mismatch")
+                    break
+                }
                 output.write(bytes, copiedThrough, start - copiedThrough)
                 output.write(repaired)
                 copiedThrough = end
@@ -60,48 +66,54 @@ internal class TrueHdInitRepair {
         return repaired
     }
 
+    private fun box(type: String, payload: ByteArray): ByteArray =
+        ByteBuffer.allocate(8 + payload.size)
+            .putInt(8 + payload.size)
+            .put(type.toByteArray(Charsets.US_ASCII))
+            .put(payload)
+            .array()
+
     private fun repairWithoutTemplate(header: Header): ByteArray {
-        // Media3 1.11.1 uses the presence of dmlp to read the 32-bit sample
-        // rate from mlpa. It does not read the dmlp payload.
+        Timber.w("No TrueHD init template; synthesizing missing sample tables and fragment defaults")
+        // Media3 uses dmlp to select the 32-bit sample rate in mlpa.
         val dmlpStart = header.bytes.size - 8
-        val dmlpSize = 18
-        val audioEnd = dmlpStart + dmlpSize
-        val videoTrackId = header.trackKeys[0]
-        val audioTrackId = header.trackKeys[2]
-        val trexSize = 32
-        val mvexSize = 8 + 2 * trexSize
-        val output = ByteBuffer.allocate(audioEnd + mvexSize)
-        output.put(header.bytes, 0, header.bytes.size)
-        output.putInt(dmlpStart, dmlpSize)
-        output.position(audioEnd)
-        output.putInt(mvexSize)
-        output.putInt(0x6D766578) // mvex
-        for (trackId in intArrayOf(videoTrackId, audioTrackId)) {
-            output.putInt(trexSize)
-            output.putInt(0x74726578) // trex
-            output.putInt(0) // version and flags
-            output.putInt(trackId)
-            output.putInt(1) // default sample description index
-            // FFmpeg's fragment headers and runs carry these sample fields.
-            repeat(3) { output.putInt(0) }
-        }
+        val dmlp = box("dmlp", ByteArray(10))
+        val mlpaEnd = dmlpStart + dmlp.size
+        val sampleTables = box("stts", ByteArray(8)) + box("stsc", ByteArray(8)) +
+            box("stsz", ByteArray(12)) + box("stco", ByteArray(8))
+        val audioTrackEnd = mlpaEnd + sampleTables.size
+
+        fun trex(id: Int) =
+            box("trex", ByteBuffer.allocate(24).putInt(0).putInt(id).putInt(1).array())
+
+        val mvex = box("mvex", trex(header.trackKeys[0]) + trex(header.trackKeys[2]))
+        val output = ByteBuffer.allocate(audioTrackEnd + mvex.size)
+        output.put(header.bytes, 0, dmlpStart)
+        output.put(dmlp)
+        output.put(sampleTables)
+        output.put(mvex)
         for (box in header.audioBoxes) {
-            val end = if (box.type == "moov") output.capacity() else audioEnd
+            val end = when (box.type) {
+                "moov" -> output.capacity()
+                "stsd", "mlpa" -> mlpaEnd
+                else -> audioTrackEnd
+            }
             output.putInt(box.start, end - box.start)
         }
-        Timber.i("Rebuilt missing TrueHD fragment defaults for tracks $videoTrackId and $audioTrackId without a cached init")
         return output.array()
     }
 
     private fun findInitEnd(bytes: ByteArray, start: Int): Int? {
         val data = ByteBuffer.wrap(bytes)
         var position = start
+        var hasFileType = false
         while (position + 8 <= bytes.size) {
             val size = data.getInt(position)
-            when (String(bytes, position + 4, 4, Charsets.US_ASCII)) {
+            val type = String(bytes, position + 4, 4, Charsets.US_ASCII)
+            when (type) {
                 "moov" -> {
                     if (size in 8..(bytes.size - position)) return position + size
-                    if (size != 0) return null
+                    if (size != 0) return logRejectedInit(bytes, start, "declared moov size $size exceeds probe")
 
                     // FFmpeg stopped immediately after writing an empty dmlp box header.
                     // The response can continue with styp/moof; do not absorb those bytes.
@@ -112,38 +124,55 @@ internal class TrueHdInitRepair {
                             return end
                         }
                     }
-                    return null
+                    return logRejectedInit(bytes, start, "open-ended moov has no recognized empty dmlp tail")
                 }
 
                 "ftyp", "styp", "free" -> {
-                    if (size !in 8..(bytes.size - position)) return null
+                    if (size !in 8..(bytes.size - position)) return logRejectedInit(bytes, start, "invalid prefix box size $size")
+                    hasFileType = hasFileType || type == "ftyp"
                     position += size
                 }
 
-                else -> return null
+                else -> {
+                    if (hasFileType) return logRejectedInit(bytes, start, "expected moov, found $type")
+                    Timber.d("TrueHD init probe reached media box $type")
+                    return null
+                }
             }
         }
+        if (hasFileType) return logRejectedInit(bytes, start, "prefix ended before moov")
+        return null
+    }
+
+    private fun logRejectedInit(bytes: ByteArray, start: Int, reason: String): Nothing? {
+        val hex = bytes.copyOfRange(start, minOf(start + 2048, bytes.size)).toHexString()
+        Timber.w("TrueHD init repair skipped: $reason (offset=$start, probeSize=${bytes.size}, hex=$hex)")
+        return null
+    }
+
+    private fun invalidHeader(reason: String): Nothing? {
+        Timber.w("TrueHD init parse rejected: $reason")
         return null
     }
 
     private fun parse(bytes: ByteArray): Header? {
         val buffer = ByteBuffer.wrap(bytes)
-        val top = boxes(buffer, 0, bytes.size) ?: return null
+        val top = boxes(buffer, 0, bytes.size) ?: return invalidHeader("invalid top-level box sizes")
         if (top.lastOrNull()?.type != "moov" ||
             top.dropLast(1).any { it.type != "ftyp" && it.type != "styp" && it.type != "free" }
-        ) return null
+        ) return invalidHeader("expected a final moov with optional prefix boxes")
         val moov = top.last()
-        val movieBoxes = children(buffer, moov) ?: return null
+        val movieBoxes = children(buffer, moov) ?: return invalidHeader("invalid moov children")
         val tracks = movieBoxes.filter { it.type == "trak" }
-        if (tracks.size != 2) return null
-        val video = track(buffer, tracks[0]) ?: return null
-        val audio = track(buffer, tracks[1]) ?: return null
-        if (video.id <= 0 || audio.id <= 0 || video.id == audio.id) return null
-        if (video.entry.type !in setOf("avc1", "avc3", "hvc1", "hev1") || audio.entry.type != "mlpa") return null
+        if (tracks.size != 2) return invalidHeader("expected two tracks")
+        val video = track(buffer, tracks[0]) ?: return invalidHeader("invalid video track header")
+        val audio = track(buffer, tracks[1]) ?: return invalidHeader("invalid audio track header")
+        if (video.id <= 0 || audio.id <= 0 || video.id == audio.id) return invalidHeader("invalid or duplicate track IDs")
+        if (video.entry.type !in setOf("avc1", "avc3", "hvc1", "hev1") || audio.entry.type != "mlpa") return invalidHeader("unexpected video or audio sample entry")
 
         val audioHeaderEnd = audio.entry.start + 36
-        if (audioHeaderEnd > audio.entry.end || buffer.getInt(audioHeaderEnd - 4) <= 0) return null
-        val mlpConfig = boxes(buffer, audioHeaderEnd, audio.entry.end)?.singleOrNull { it.type == "dmlp" } ?: return null
+        if (audioHeaderEnd > audio.entry.end || buffer.getInt(audioHeaderEnd - 4) <= 0) return invalidHeader("invalid mlpa sample rate or header size")
+        val mlpConfig = boxes(buffer, audioHeaderEnd, audio.entry.end)?.singleOrNull { it.type == "dmlp" } ?: return invalidHeader("missing or malformed dmlp")
         val fragmentDefaults = movieBoxes.singleOrNull { it.type == "mvex" }
         val complete = !mlpConfig.openEnded && mlpConfig.end - mlpConfig.start >= 18 && fragmentDefaults != null
         val audioBoxes = listOf(moov, tracks[1]) + audio.parents + audio.entry
@@ -151,7 +180,7 @@ internal class TrueHdInitRepair {
                 mlpConfig.start + 8 != bytes.size || !mlpConfig.openEnded ||
                 audioBoxes.any { !it.openEnded || it.end != bytes.size })
         ) {
-            return null
+            return invalidHeader("unexpected open-ended audio box layout")
         }
 
         return Header(

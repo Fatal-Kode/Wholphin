@@ -28,7 +28,9 @@ private class TrueHdInitDataSource(
 
     override fun open(dataSpec: DataSpec): Long {
         val length = upstream.open(dataSpec)
-        if (dataSpec.position != 0L || dataSpec.uri.lastPathSegment?.endsWith(".mp4", ignoreCase = true) != true) {
+        val isMp4 = dataSpec.uri.lastPathSegment?.endsWith(".mp4", ignoreCase = true) == true
+        if (dataSpec.position != 0L || !isMp4) {
+            Timber.w("TrueHD init probe skipped: offset=${dataSpec.position}, MP4 response=$isMp4")
             return length
         }
 
@@ -67,6 +69,7 @@ private class TrueHdInitDataSource(
         }
 
         val original = prefix.toByteArray()
+        if (original.size < 8) Timber.w("TrueHD init probe ended before a box header: length=$length, bytes=${original.size}")
         val output = repair.repair(original)
         if (output !== original) Timber.i("Repaired an incomplete TrueHD fMP4 init header after a transcode restart")
         buffered = output
