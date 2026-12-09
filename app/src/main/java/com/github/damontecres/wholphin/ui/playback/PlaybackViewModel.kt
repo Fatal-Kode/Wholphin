@@ -78,7 +78,6 @@ import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.PlaybackItemState
 import com.github.damontecres.wholphin.util.TrackActivityPlaybackListener
 import com.github.damontecres.wholphin.util.TrueHdHlsExtractorFactory
-import com.github.damontecres.wholphin.util.TrueHdInitDataSourceFactory
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import com.github.damontecres.wholphin.util.checkForSupport
 import com.github.damontecres.wholphin.util.profile.Codec
@@ -187,10 +186,6 @@ class PlaybackViewModel
         // Mutex & Job for changing playlist index
         private val playlistMutex = Mutex()
         private var playlistJob: Job? = null
-        private var trueHdSeekJob: Job? = null
-        private var trueHdHlsItem: MediaItem? = null
-        private var trueHdPendingSeekItem: MediaItem? = null
-        private var trueHdCatchUpSeek: Pair<MediaItem, Long>? = null
 
         val controllerViewState =
             ControllerViewState(
@@ -231,11 +226,6 @@ class PlaybackViewModel
         }
 
         private fun disconnectPlayer() {
-            trueHdSeekJob?.cancel()
-            trueHdSeekJob = null
-            trueHdHlsItem = null
-            trueHdPendingSeekItem = null
-            trueHdCatchUpSeek = null
             if (this@PlaybackViewModel::player.isInitialized) {
                 player.removeListener(this@PlaybackViewModel)
                 (player as? ExoPlayer)?.removeAnalyticsListener(this@PlaybackViewModel)
@@ -914,7 +904,6 @@ class PlaybackViewModel
                             )
                         }
                         val exoPlayer = player as? ExoPlayer
-                        trueHdHlsItem = null
                         if (exoPlayer != null &&
                             transcodeType != PlayMethod.DIRECT_PLAY &&
                             useMp4TranscodeProfile && (usePcmMp4TranscodeProfile || selectedAudioCodec == Codec.Audio.TRUEHD) &&
@@ -924,7 +913,7 @@ class PlaybackViewModel
                             val usesTrueHd = selectedAudioCodec == Codec.Audio.TRUEHD
                             val hlsFactory =
                                 if (usesTrueHd) {
-                                    HlsMediaSource.Factory(TrueHdInitDataSourceFactory(dataSource))
+                                    HlsMediaSource.Factory(dataSource)
                                         .setExtractorFactory(TrueHdHlsExtractorFactory())
                                 } else {
                                     HlsMediaSource.Factory(dataSource)
@@ -958,7 +947,6 @@ class PlaybackViewModel
                                 } else {
                                     hlsSource
                                 }
-                            if (usesTrueHd) trueHdHlsItem = mediaItem
                             exoPlayer.setMediaSource(mediaSource, positionMs)
                         } else {
                             player.setMediaItem(mediaItem, positionMs)
@@ -1524,90 +1512,8 @@ class PlaybackViewModel
             _state.update { it.copy(subtitleCues = cueGroup.cues) }
         }
 
-        override fun onPositionDiscontinuity(
-            oldPosition: Player.PositionInfo,
-            newPosition: Player.PositionInfo,
-            reason: Int,
-        ) {
-            if (reason != Player.DISCONTINUITY_REASON_SEEK) return
-            val catchUpSeek = trueHdCatchUpSeek
-            trueHdCatchUpSeek = null
-            if (catchUpSeek != null && catchUpSeek.first === player.currentMediaItem &&
-                catchUpSeek.second == newPosition.positionMs
-            ) return
-            trueHdSeekJob?.cancel()
-            trueHdSeekJob = null
-            trueHdPendingSeekItem = null
-            val mediaItem = trueHdHlsItem ?: return
-            val playback = state.value.currentPlayback ?: return
-            val seekingPlayer = player
-            val target = newPosition.positionMs
-            if (seekingPlayer.currentMediaItem !== mediaItem || target <= 0L) return
-
-            trueHdPendingSeekItem = mediaItem
-            trueHdSeekJob =
-                viewModelScope.launch(WholphinDispatchers.Main + ExceptionHandler()) {
-                    // Give ordinary seeks time to load. A failed seek can be idle
-                    // with a player error instead of remaining in buffering.
-                    delay(6.seconds)
-                    trueHdPendingSeekItem = null
-                    if (player !== seekingPlayer || seekingPlayer.currentMediaItem !== mediaItem ||
-                        state.value.currentPlayback?.playSessionId != playback.playSessionId ||
-                        (seekingPlayer.playbackState != Player.STATE_BUFFERING && seekingPlayer.playerError == null)
-                    ) {
-                        return@launch
-                    }
-
-                    val earlier = (target - 12_000L).coerceAtLeast(0L)
-                    val playWhenReady = seekingPlayer.playWhenReady
-                    Timber.w("TrueHD seek stalled at ${target}ms; reopening with copied audio at ${earlier}ms")
-                    changeStreams(
-                        item = playback.item,
-                        sourceId = playback.mediaSourceInfo.id,
-                        audioIndex = playback.audioIndex,
-                        subtitleIndex = playback.subtitleIndex,
-                        positionMs = earlier,
-                        enableDirectPlay = false,
-                        enableDirectStream = true,
-                    )
-                    val replacement = trueHdHlsItem
-                    if (player !== seekingPlayer || replacement == null || replacement === mediaItem ||
-                        seekingPlayer.currentMediaItem !== replacement || state.value.loading != LoadingState.Success
-                    ) {
-                        return@launch
-                    }
-
-                    seekingPlayer.playWhenReady = false
-                    seekingPlayer.prepare()
-                    try {
-                        repeat(100) {
-                            if (player !== seekingPlayer || seekingPlayer.currentMediaItem !== replacement ||
-                                seekingPlayer.playerError != null
-                            ) return@launch
-                            if (seekingPlayer.playbackState == Player.STATE_READY && seekingPlayer.bufferedPosition >= target) {
-                                // Only seek once the target is buffered, so Media3 can
-                                // advance within the existing transcode.
-                                seekingPlayer.playWhenReady = playWhenReady
-                                trueHdCatchUpSeek = replacement to target
-                                seekingPlayer.seekTo(target)
-                                return@launch
-                            }
-                            delay(250.milliseconds)
-                        }
-                        Timber.w("TrueHD retry did not buffer the seek target")
-                    } finally {
-                        if (player === seekingPlayer && seekingPlayer.currentMediaItem === replacement) {
-                            seekingPlayer.playWhenReady = playWhenReady
-                        }
-                    }
-                }
-        }
-
         override fun onPlayerError(error: PlaybackException) {
             Timber.e(error, "Playback error")
-            if (::player.isInitialized && trueHdSeekJob?.isActive == true &&
-                trueHdPendingSeekItem != null && trueHdPendingSeekItem === player.currentMediaItem
-            ) return
             viewModelScope.launch(WholphinDispatchers.Main + ExceptionHandler()) {
                 state.value.currentPlayback?.let {
                     when (it.playMethod) {
