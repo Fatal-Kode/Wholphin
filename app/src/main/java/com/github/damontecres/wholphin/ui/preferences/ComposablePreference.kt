@@ -48,6 +48,7 @@ fun <T> ComposablePreference(
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     onClickPreference: (AppClickablePreference<*>) -> Unit = {},
+    disabledSummary: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -94,7 +95,8 @@ fun <T> ComposablePreference(
                 title = title,
                 value = value as Boolean,
                 onClick = { onValueChange.invoke(!value as T) },
-                summary = preference.summary(context, value),
+                enabled = disabledSummary == null,
+                summary = disabledSummary ?: preference.summary(context, value),
                 interactionSource = interactionSource,
                 modifier = modifier,
             )

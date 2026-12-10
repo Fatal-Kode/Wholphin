@@ -48,6 +48,7 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.ExoPlayerPreferences
+import com.github.damontecres.wholphin.preferences.ExperimentalPreference
 import com.github.damontecres.wholphin.preferences.HdrFormatPreferences
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.ScreensaverPreference
@@ -565,6 +566,14 @@ fun PreferencesContent(
                                     ComposablePreference(
                                         preference = pref,
                                         value = value,
+                                        disabledSummary =
+                                            if (pref.title == ExperimentalPreference.ConvertDolbyVisionProfile7.title &&
+                                                preferences.experimentalPreferences.playDolbyVisionProfile7AsHdr10
+                                            ) {
+                                                stringResource(R.string.convert_dovi_profile_7_disabled_by_hdr10)
+                                            } else {
+                                                null
+                                            },
                                         onNavigate = viewModel.navigationManager::navigateTo,
                                         onValueChange = { newValue ->
                                             val validation = pref.validate(preferences, newValue)

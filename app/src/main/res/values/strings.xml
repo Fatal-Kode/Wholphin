@@ -519,6 +519,7 @@
     <string name="play_dovi_profile_7_as_hdr10">Play Dolby Vision Profile 7 as HDR10</string>
     <string name="play_dovi_profile_7_as_hdr10_summary">Uses the HEVC base layer in Direct Play. Takes precedence over conversion to Profile 8.1.</string>
     <string name="convert_dovi_profile_7">Convert Dolby Vision Profile 7 to 8.1</string>
+    <string name="convert_dovi_profile_7_disabled_by_hdr10">Unavailable while Profile 7 HDR10 fallback is enabled.</string>
     <string name="convert_dovi_profile_7_summary">Rewrites dual-layer Profile 7 into single-layer Profile 8.1 before the decoder and direct plays it, for devices whose decoder lists Profile 8 but not Profile 7</string>
 
     <string name="discover">Discover</string>

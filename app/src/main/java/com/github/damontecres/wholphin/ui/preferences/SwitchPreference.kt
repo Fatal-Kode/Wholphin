@@ -41,9 +41,11 @@ fun SwitchPreference(
     summary: String? = null,
     onLongClick: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    enabled: Boolean = true,
 ) {
     ListItem(
         selected = false,
+        enabled = enabled,
         onClick = onClick,
         onLongClick = onLongClick,
         headlineContent = {
@@ -55,6 +57,7 @@ fun SwitchPreference(
         trailingContent = {
             Switch(
                 checked = value,
+                enabled = enabled,
                 onCheckedChange = { onClick.invoke() },
                 colors = SwitchColors(),
             )
