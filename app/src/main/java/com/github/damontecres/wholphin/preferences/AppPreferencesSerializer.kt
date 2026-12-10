@@ -174,6 +174,8 @@ class AppPreferencesSerializer
                                     ExperimentalPreference.PreferDolbyVisionOverHdr10Plus.defaultValue
                                 convertDolbyVisionProfile7 =
                                     ExperimentalPreference.ConvertDolbyVisionProfile7.defaultValue
+                                playDolbyVisionProfile7AsHdr10 =
+                                    ExperimentalPreference.PlayDolbyVisionProfile7AsHdr10.defaultValue
                                 directPlayInvalidDolbyVision =
                                     ExperimentalPreference.DirectPlayInvalidDolbyVision.defaultValue
                             }.build()

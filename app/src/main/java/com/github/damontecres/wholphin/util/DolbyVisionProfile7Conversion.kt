@@ -39,9 +39,23 @@ object DolbyVisionProfile7Conversion {
         experimental: ExperimentalPreferences,
         mediaTest: MediaCodecCapabilitiesTest,
     ): Boolean =
-        experimental.enabled { convertDolbyVisionProfile7 } &&
+        !isHdr10FallbackWanted(experimental, mediaTest) &&
+            experimental.enabled { convertDolbyVisionProfile7 } &&
             !mediaTest.supportsHevcDolbyVisionEL() &&
             mediaTest.supportsHevcDolbyVisionProfile8()
+
+    fun isHdr10FallbackWanted(
+        experimental: ExperimentalPreferences,
+        mediaTest: MediaCodecCapabilitiesTest,
+    ): Boolean = experimental.enabled { playDolbyVisionProfile7AsHdr10 } && mediaTest.supportsHevc()
+
+    /** Routes the HDR10 base layer to the HEVC decoder while retaining its initialization data. */
+    fun advertiseAsHevc(format: Format): Format =
+        if (isProfile7(format) && format.drmInitData == null) {
+            format.buildUpon().setSampleMimeType(MimeTypes.VIDEO_H265).setCodecs(null).build()
+        } else {
+            format
+        }
 
     /** Whether [format] is a Dolby Vision profile 7 video track, in either sample entry form. */
     fun isProfile7(format: Format): Boolean {

@@ -17,22 +17,10 @@ import androidx.media3.extractor.ForwardingTrackOutput
 import androidx.media3.extractor.TrackOutput
 import timber.log.Timber
 
-/**
- * Advertises Dolby Vision profile 7 video tracks as profile 8.1, which is what
- * [DolbyVisionProfile7Filter] turns their samples into before the decoder sees them.
- *
- * media3 chooses the decoder by `Format.codecs`, and a decoder which lists profile 8 but not
- * profile 7 answers "not supported" to `dvhe.07`; with decoder fallback on, playback then lands on
- * whichever decoder comes first in the list, with a warning that the format exceeds its
- * capabilities. Rewriting the codec string at the extractor routes the track to the profile 8
- * decoder, and it also sets `MediaFormat.KEY_PROFILE` right, which media3 derives from the same
- * string.
- *
- * Only the codec string changes. Sample data is not touched here: the two convenience overloads of
- * [TrackOutput.sampleData] go straight to the delegate, which is exactly what is wanted.
- */
+/** Selects the advertised format of a Profile 7 track before Media3 chooses its decoder. */
 class DolbyVisionProfile7ExtractorsFactory(
     delegate: ExtractorsFactory,
+    private val mapFormat: (Format) -> Format = DolbyVisionProfile7Conversion::advertiseAsProfile8,
 ) : ForwardingExtractorsFactory(delegate) {
     override fun createExtractors(): Array<Extractor> = wrap(super.createExtractors())
 
@@ -42,37 +30,40 @@ class DolbyVisionProfile7ExtractorsFactory(
     ): Array<Extractor> = wrap(super.createExtractors(uri, responseHeaders))
 
     private fun wrap(extractors: Array<Extractor>): Array<Extractor> =
-        Array(extractors.size) { Profile8AdvertisingExtractor(extractors[it]) }
+        Array(extractors.size) { Profile7FormatExtractor(extractors[it], mapFormat) }
 }
 
-private class Profile8AdvertisingExtractor(
+private class Profile7FormatExtractor(
     delegate: Extractor,
+    private val mapFormat: (Format) -> Format,
 ) : ForwardingExtractor(delegate) {
     override fun init(output: ExtractorOutput) {
-        super.init(Profile8AdvertisingExtractorOutput(output))
+        super.init(Profile7FormatExtractorOutput(output, mapFormat))
     }
 }
 
-private class Profile8AdvertisingExtractorOutput(
+private class Profile7FormatExtractorOutput(
     output: ExtractorOutput,
+    private val mapFormat: (Format) -> Format,
 ) : ForwardingExtractorOutput(output) {
     override fun track(
         id: Int,
         type: Int,
     ): TrackOutput {
         val trackOutput = super.track(id, type)
-        return if (type == C.TRACK_TYPE_VIDEO) Profile8AdvertisingTrackOutput(trackOutput) else trackOutput
+        return if (type == C.TRACK_TYPE_VIDEO) Profile8AdvertisingTrackOutput(trackOutput, mapFormat) else trackOutput
     }
 }
 
-/** Rewrites the codec string of every profile 7 format it is handed; everything else passes unchanged. */
+/** Updates track metadata while forwarding the original sample data. */
 internal class Profile8AdvertisingTrackOutput(
     delegate: TrackOutput,
+    private val mapFormat: (Format) -> Format = DolbyVisionProfile7Conversion::advertiseAsProfile8,
 ) : ForwardingTrackOutput(delegate) {
     override fun format(format: Format) {
-        val advertised = DolbyVisionProfile7Conversion.advertiseAsProfile8(format)
+        val advertised = mapFormat(format)
         if (advertised !== format) {
-            Timber.i("Advertising Dolby Vision track %s as %s for conversion", format.codecs, advertised.codecs)
+            Timber.i("Advertising Dolby Vision track %s as %s", format.codecs, advertised.codecs ?: advertised.sampleMimeType)
         }
         super.format(advertised)
     }

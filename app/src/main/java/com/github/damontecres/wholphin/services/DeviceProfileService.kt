@@ -67,8 +67,10 @@ class DeviceProfileService
                                         appPrefs
                                             .getHdrRangeTypesFor(HdrOverrideMode.HDR_OVERRIDE_ENABLE, newConfig.jellyfinTenEleven)
                                             .let(::addAll)
-                                        // A profile 7 track the player converts to 8.1 is one the server need not transcode
-                                        if (DolbyVisionProfile7Conversion.isWanted(newConfig.experimental, mediaCodecCapabilitiesTest)) {
+                                        // Both Profile 7 playback modes are handled on the client.
+                                        if (DolbyVisionProfile7Conversion.isHdr10FallbackWanted(newConfig.experimental, mediaCodecCapabilitiesTest) ||
+                                            DolbyVisionProfile7Conversion.isWanted(newConfig.experimental, mediaCodecCapabilitiesTest)
+                                        ) {
                                             HdrFormat.DOVI_PROFILE_7
                                                 .rangeTypeNames(newConfig.jellyfinTenEleven)
                                                 .let(::addAll)

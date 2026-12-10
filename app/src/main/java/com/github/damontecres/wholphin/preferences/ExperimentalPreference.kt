@@ -38,6 +38,17 @@ object ExperimentalPreference {
             summary = R.string.convert_dovi_profile_7_summary,
         )
 
+    val PlayDolbyVisionProfile7AsHdr10 =
+        AppSwitchPreference<AppPreferences>(
+            title = R.string.play_dovi_profile_7_as_hdr10,
+            defaultValue = false,
+            getter = { it.experimentalPreferences.playDolbyVisionProfile7AsHdr10 },
+            setter = { prefs, value ->
+                prefs.updateExperimentalPreferences { playDolbyVisionProfile7AsHdr10 = value }
+            },
+            summary = R.string.play_dovi_profile_7_as_hdr10_summary,
+        )
+
     val DirectPlayInvalidDolbyVision =
         AppSwitchPreference<AppPreferences>(
             title = R.string.direct_play_invalid_dovi,

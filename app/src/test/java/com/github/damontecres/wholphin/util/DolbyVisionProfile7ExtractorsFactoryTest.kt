@@ -50,6 +50,21 @@ class DolbyVisionProfile7ExtractorsFactoryTest {
     }
 
     @Test
+    fun routesProfile7ToHevcForHdr10Fallback() {
+        val initializationData = listOf(byteArrayOf(1, 2, 3))
+        val source = dolbyVision("dvhe.07.06").buildUpon().setInitializationData(initializationData).build()
+        val video = Profile8AdvertisingTrackOutput(videoTrack, DolbyVisionProfile7Conversion::advertiseAsHevc)
+
+        video.format(source)
+
+        val published = slot<Format>()
+        verify { videoTrack.format(capture(published)) }
+        assertEquals(MimeTypes.VIDEO_H265, published.captured.sampleMimeType)
+        assertEquals(null, published.captured.codecs)
+        assertEquals(initializationData, published.captured.initializationData)
+    }
+
+    @Test
     fun leavesOtherVideoFormatsAsTheyAre() {
         val video = initialisedVideoTrack()
         val hevc =

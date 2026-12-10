@@ -98,6 +98,11 @@ class PlayerFactory
                         val preferDolbyVision =
                             appPreferences.experimentalPreferences
                                 .get { preferDolbyVisionOverHdr10Plus } ?: false
+                        val playDolbyVisionProfile7AsHdr10 =
+                            DolbyVisionProfile7Conversion.isHdr10FallbackWanted(
+                                appPreferences.experimentalPreferences,
+                                deviceProfileService.mediaCodecCapabilitiesTest,
+                            )
                         val convertDolbyVisionProfile7 =
                             DolbyVisionProfile7Conversion.isWanted(
                                 appPreferences.experimentalPreferences,
@@ -120,7 +125,12 @@ class PlayerFactory
                         val extractorsFactory = createExtractorsFactory()
 
                         fun ExtractorsFactory.withVideoFormatAdjustments(): ExtractorsFactory =
-                            if (convertDolbyVisionProfile7) DolbyVisionProfile7ExtractorsFactory(this) else this
+                            when {
+                                playDolbyVisionProfile7AsHdr10 ->
+                                    DolbyVisionProfile7ExtractorsFactory(this, DolbyVisionProfile7Conversion::advertiseAsHevc)
+                                convertDolbyVisionProfile7 -> DolbyVisionProfile7ExtractorsFactory(this)
+                                else -> this
+                            }
                         var renderersFactory: RenderersFactory =
                             WholphinRenderersFactory(
                                 context,
