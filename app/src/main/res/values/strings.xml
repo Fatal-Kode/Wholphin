@@ -515,7 +515,7 @@
     <string name="prefer_dovi_over_hdr10_plus">Prefer Dolby Vision over HDR10+</string>
     <string name="prefer_dovi_over_hdr10_plus_summary">Removes HDR10+ metadata from Dolby Vision videos, for TVs that otherwise play them as HDR10+</string>
     <string name="direct_play_invalid_dovi">Direct play out-of-spec Dolby Vision</string>
-    <string name="direct_play_invalid_dovi_summary">Direct play Dolby Vision files marked \'DOVIInvalid\' by the server, such pgrofile 8.6</string>
+    <string name="direct_play_invalid_dovi_summary">Direct play Dolby Vision files marked \'DOVIInvalid\' by the server, such as Profile 8.6.</string>
     <string name="play_dovi_profile_7_as_hdr10">Play Dolby Vision Profile 7 as HDR10</string>
     <string name="play_dovi_profile_7_as_hdr10_summary">Uses the HEVC base layer in Direct Play. Takes precedence over conversion to Profile 8.1.</string>
     <string name="convert_dovi_profile_7">Convert Dolby Vision Profile 7 to 8.1</string>
