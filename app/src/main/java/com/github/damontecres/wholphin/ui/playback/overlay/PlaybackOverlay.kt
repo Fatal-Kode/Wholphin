@@ -4,7 +4,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalView
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
-import org.jellyfin.sdk.model.api.MediaStreamType
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import java.text.DecimalFormat
