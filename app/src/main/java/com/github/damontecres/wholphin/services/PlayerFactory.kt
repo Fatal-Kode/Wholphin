@@ -133,9 +133,9 @@ class PlayerFactory
                             if (useLibAss) {
                                 val renderType =
                                     if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-                                        AssHandler.RenderType.BITMAP
+                                        AssRenderType.OVERLAY_CANVAS
                                     } else {
-                                        AssHandler.RenderType.OPEN_GL
+                                        AssRenderType.OVERLAY_OPEN_GL
                                     }
                                 val handler = AssHandler(renderType)
                                 assHandler = handler
