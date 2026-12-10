@@ -8,6 +8,7 @@ import android.os.Handler
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
@@ -21,6 +22,7 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
@@ -35,6 +37,7 @@ import com.github.damontecres.wholphin.preferences.get
 import com.github.damontecres.wholphin.services.hilt.AuthOkHttpClient
 import com.github.damontecres.wholphin.util.BitstreamFilter
 import com.github.damontecres.wholphin.util.BitstreamFilteringCodecAdapterFactory
+import com.github.damontecres.wholphin.util.DisableSoftPulldown
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7Conversion
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7ExtractorsFactory
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7Filter
@@ -117,9 +120,7 @@ class PlayerFactory
                         val extractorsFactory = createExtractorsFactory()
 
                         fun ExtractorsFactory.withVideoFormatAdjustments(): ExtractorsFactory =
-                            SoftPulldownExtractorsFactory(
-                                if (convertDolbyVisionProfile7) DolbyVisionProfile7ExtractorsFactory(this) else this,
-                            )
+                            if (convertDolbyVisionProfile7) DolbyVisionProfile7ExtractorsFactory(this) else this
                         var renderersFactory: RenderersFactory =
                             WholphinRenderersFactory(
                                 context,
@@ -128,30 +129,43 @@ class PlayerFactory
                             ).setEnableDecoderFallback(true)
                                 .setExtensionRendererMode(rendererMode)
 
-                        val mediaSourceFactory =
+                        val subtitleParserFactory =
                             if (useLibAss) {
                                 val renderType =
                                     if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-                                        AssRenderType.OVERLAY_CANVAS
+                                        AssHandler.RenderType.BITMAP
                                     } else {
-                                        AssRenderType.OVERLAY_OPEN_GL
+                                        AssHandler.RenderType.OPEN_GL
                                     }
-                                assHandler = AssHandler(renderType)
-                                val assSubtitleParserFactory = AssSubtitleParserFactory(assHandler)
-                                renderersFactory = AssRenderersFactory(assHandler, renderersFactory)
-                                DefaultMediaSourceFactory(
-                                    dataSourceFactory,
-                                    extractorsFactory
-                                        .withAssMkvSupport(
-                                            assSubtitleParserFactory,
-                                            assHandler,
-                                        ).withVideoFormatAdjustments(),
-                                ).setSubtitleParserFactory(assSubtitleParserFactory)
+                                val handler = AssHandler(renderType)
+                                assHandler = handler
+                                renderersFactory = AssRenderersFactory(handler, renderersFactory)
+                                AssSubtitleParserFactory(handler)
                             } else {
-                                DefaultMediaSourceFactory(
-                                    dataSourceFactory,
-                                    extractorsFactory.withVideoFormatAdjustments(),
-                                )
+                                null
+                            }
+                        val configuredExtractors =
+                            if (subtitleParserFactory != null) {
+                                extractorsFactory.withAssMkvSupport(subtitleParserFactory, checkNotNull(assHandler))
+                            } else {
+                                extractorsFactory
+                            }.withVideoFormatAdjustments()
+
+                        fun mediaSourceFactory(extractors: ExtractorsFactory) =
+                            DefaultMediaSourceFactory(dataSourceFactory, extractors).apply {
+                                subtitleParserFactory?.let { setSubtitleParserFactory(it) }
+                            }
+
+                        val standardFactory = mediaSourceFactory(configuredExtractors)
+                        val pulldownFactory = mediaSourceFactory(SoftPulldownExtractorsFactory(configuredExtractors))
+                        val mediaSourceFactory =
+                            object : MediaSource.Factory by pulldownFactory {
+                                override fun createMediaSource(mediaItem: MediaItem): MediaSource =
+                                    if (mediaItem.localConfiguration?.tag === DisableSoftPulldown) {
+                                        standardFactory.createMediaSource(mediaItem)
+                                    } else {
+                                        pulldownFactory.createMediaSource(mediaItem)
+                                    }
                             }
                         val disableAudioOffload =
                             appPreferences.experimentalPreferences.get { disableAudioOffload } ?: false

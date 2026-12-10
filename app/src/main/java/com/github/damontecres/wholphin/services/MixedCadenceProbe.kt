@@ -18,30 +18,49 @@ class MixedCadenceProbe
         @param:AuthOkHttpClient client: OkHttpClient,
     ) {
         private val http = client.newBuilder().callTimeout(1500, TimeUnit.MILLISECONDS).build()
-        private val results = LruCache<String, Boolean>(128)
+        private val results = LruCache<String, Result>(128)
+
+        data class Result(val isMixed: Boolean, val allowsSoftIvTc: Boolean)
 
         // Called on the playback I/O dispatcher, using an authenticated Jellyfin static URL.
-        fun requiresServerDeinterlacing(url: String): Boolean {
+        fun classify(url: String): Result {
             results.get(url)?.let { return it }
-            var evidence = 0
+            val first = try {
+                sample(url, 0)
+            } catch (ex: IOException) {
+                Timber.d(ex, "MPEG-2 cadence probe unavailable")
+                null
+            } ?: return Result(isMixed = false, allowsSoftIvTc = false)
+            var evidence = Mpeg2MixedCadence.scan(first.bytes)
+            var softSamples = if (evidence == SOFT) 1 else 0
+            val offsets =
+                if (first.size > SAMPLE_BYTES) {
+                    listOf(first.size / 2, first.size / 4, first.size / 4 * 3)
+                        .distinct()
+                        .filter { it > 0 }
+                } else {
+                    emptyList()
+                }
             try {
-                val first = sample(url, 0) ?: return false
-                evidence = Mpeg2MixedCadence.scan(first.bytes)
-                if (evidence != MIXED && first.size > SAMPLE_BYTES) {
-                    for (offset in listOf(first.size / 4, first.size / 2, first.size / 4 * 3).distinct()) {
-                        val part = sample(url, offset) ?: return false
-                        evidence = evidence or Mpeg2MixedCadence.scan(part.bytes)
-                        if (evidence == MIXED) break
-                    }
+                for (offset in offsets) {
+                    if (evidence == MIXED) break
+                    val part = sample(url, offset) ?: return Result(isMixed = false, allowsSoftIvTc = false)
+                    val sampleEvidence = Mpeg2MixedCadence.scan(part.bytes)
+                    evidence = evidence or sampleEvidence
+                    if (sampleEvidence == SOFT) softSamples++
                 }
             } catch (ex: IOException) {
-                Timber.d(ex, "Mixed-cadence probe unavailable")
-                return false
+                Timber.d(ex, "MPEG-2 cadence probe incomplete")
+                return Result(isMixed = false, allowsSoftIvTc = false)
             }
-            val mixed = evidence == MIXED
-            results.put(url, mixed)
-            Timber.i("NTSC MPEG-2 mixed cadence: %b (evidence %d)", mixed, evidence)
-            return mixed
+            val requiredSoftSamples = if (offsets.isEmpty()) 1 else 2
+            val result = Result(
+                isMixed = evidence == MIXED,
+                allowsSoftIvTc = evidence == SOFT && softSamples >= requiredSoftSamples,
+            )
+            results.put(url, result)
+            Timber.i("NTSC MPEG-2 cadence: mixed=%b, soft IVTC=%b", result.isMixed, result.allowsSoftIvTc)
+            return result
         }
 
         private fun sample(url: String, start: Long): Sample? {
@@ -71,6 +90,7 @@ class MixedCadenceProbe
 
         private companion object {
             const val SAMPLE_BYTES = 2 * 1024 * 1024
+            const val SOFT = 1
             const val MIXED = 3
         }
     }

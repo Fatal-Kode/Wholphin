@@ -73,6 +73,7 @@ import com.github.damontecres.wholphin.ui.onMain
 import com.github.damontecres.wholphin.ui.seekBack
 import com.github.damontecres.wholphin.ui.seekForward
 import com.github.damontecres.wholphin.ui.showToast
+import com.github.damontecres.wholphin.util.DisableSoftPulldown
 import com.github.damontecres.wholphin.util.ExceptionHandler
 import com.github.damontecres.wholphin.util.LoadingState
 import com.github.damontecres.wholphin.util.PlaybackItemState
@@ -642,21 +643,28 @@ class PlaybackViewModel
                         sourceVideo?.isInterlaced == true &&
                         (sourceVideo.height ?: 0) in 1..576 &&
                         (sourceVideo.width ?: 0) in 1..1024
-                val transcodeInterlacedSd = transcodeAllInterlacedSd ||
-                    (playbackPreferences.transcodeMixedNtsc &&
+                val cadence =
+                    if (!transcodeAllInterlacedSd &&
+                        (enableDirectPlay || playbackPreferences.transcodeMixedNtsc) &&
                         selectedSource != null && !selectedSource.isRemote &&
                         (selectedSource.container.equals(Codec.Container.MKV, ignoreCase = true) ||
                             selectedSource.container.equals("matroska", ignoreCase = true)) &&
                         sourceVideo?.codec.equals(Codec.Video.MPEG2VIDEO, ignoreCase = true) &&
-                        sourceVideo?.height == 480 && (sourceVideo.width ?: 0) in 1..720 &&
-                        mixedCadenceProbe.requiresServerDeinterlacing(
+                        sourceVideo?.height == 480 && (sourceVideo.width ?: 0) in 1..720
+                    ) {
+                        mixedCadenceProbe.classify(
                             api.videoApi.getVideoStreamUrl(
                                 itemId = itemId,
                                 mediaSourceId = selectedSource.id,
                                 static = true,
                                 tag = selectedSource.eTag,
                             ),
-                        ))
+                        )
+                    } else {
+                        null
+                    }
+                val transcodeInterlacedSd = transcodeAllInterlacedSd ||
+                    (playbackPreferences.transcodeMixedNtsc && cadence?.isMixed == true)
 
                 trackChangeListener?.let { onMain { player.removeListener(it) } }
                 trackChangeListener = null
@@ -851,6 +859,9 @@ class PlaybackViewModel
                             ).setUri(mediaUrl.toUri())
                             .setSubtitleConfigurations(listOfNotNull(externalSubtitle))
                             .apply {
+                                if (transcodeType != PlayMethod.DIRECT_PLAY || cadence?.allowsSoftIvTc == false) {
+                                    setTag(DisableSoftPulldown)
+                                }
                                 when (source.container) {
                                     Codec.Container.HLS -> setMimeType(MimeTypes.APPLICATION_M3U8)
                                     Codec.Container.DASH -> setMimeType(MimeTypes.APPLICATION_MPD)

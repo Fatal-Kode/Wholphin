@@ -22,6 +22,8 @@ import timber.log.Timber
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
+internal object DisableSoftPulldown
+
 class SoftPulldownExtractorsFactory(
     delegate: ExtractorsFactory,
 ) : ForwardingExtractorsFactory(delegate) {
@@ -67,6 +69,7 @@ private class SoftPulldownTrack(
 ) : ForwardingTrackOutput(delegate) {
     private val header = ByteArray(4096)
     private val cadence = sortedMapOf<Long, Boolean>()
+    private var sawInterlacedPicture = false
     private var captured = 0
     private var sourceFormat: Format? = null
     private var anchorUs: Long? = null
@@ -106,7 +109,7 @@ private class SoftPulldownTrack(
         sampleData(input, length, allowEndOfInput, TrackOutput.SAMPLE_DATA_PART_MAIN)
 
     override fun sampleData(input: DataReader, length: Int, allowEndOfInput: Boolean, sampleDataPart: Int): Int {
-        if (sourceFormat == null || sampleDataPart != TrackOutput.SAMPLE_DATA_PART_MAIN) {
+        if (sawInterlacedPicture || sourceFormat == null || sampleDataPart != TrackOutput.SAMPLE_DATA_PART_MAIN) {
             return super.sampleData(input, length, allowEndOfInput, sampleDataPart)
         }
         val reader = DataReader { bytes, offset, count ->
@@ -121,14 +124,14 @@ private class SoftPulldownTrack(
         sampleData(data, length, TrackOutput.SAMPLE_DATA_PART_MAIN)
 
     override fun sampleData(data: ParsableByteArray, length: Int, sampleDataPart: Int) {
-        if (sourceFormat != null && sampleDataPart == TrackOutput.SAMPLE_DATA_PART_MAIN) {
+        if (!sawInterlacedPicture && sourceFormat != null && sampleDataPart == TrackOutput.SAMPLE_DATA_PART_MAIN) {
             capture(data.data, data.position, length)
         }
         super.sampleData(data, length, sampleDataPart)
     }
 
     override fun sampleMetadata(timeUs: Long, flags: Int, size: Int, offset: Int, cryptoData: TrackOutput.CryptoData?) {
-        val repeat = if (offset == 0 && cryptoData == null) repeatFirstField() else null
+        val repeat = if (!sawInterlacedPicture && offset == 0 && cryptoData == null) repeatFirstField() else null
         captured = 0
         val adjustedUs = if (repeat == null || sourceFormat == null || timeUs < 0) {
             clearCadence()
@@ -143,7 +146,11 @@ private class SoftPulldownTrack(
         for (i in 0 until captured - 8) {
             if (header[i].toInt() != 0 || header[i + 1].toInt() != 0 || header[i + 2].toInt() != 1) continue
             if ((header[i + 3].toInt() and 255) != 0xb5 || (header[i + 4].toInt() and 240) != 0x80) continue
-            if ((header[i + 6].toInt() and 3) != 3 || (header[i + 8].toInt() and 128) == 0) return null
+            if ((header[i + 6].toInt() and 3) != 3 || (header[i + 8].toInt() and 128) == 0) {
+                sawInterlacedPicture = true
+                Timber.d("ExoPlayer soft pulldown disabled after an interlaced MPEG-2 picture")
+                return null
+            }
             return (header[i + 7].toInt() and 2) != 0
         }
         return null
