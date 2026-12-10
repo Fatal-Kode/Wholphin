@@ -82,8 +82,10 @@ import com.github.damontecres.wholphin.ui.playback.CurrentPlayback
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.MediaSegmentDto
+import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.PlayMethod
 import org.jellyfin.sdk.model.api.TrickplayInfoDto
+import org.jellyfin.sdk.model.api.VideoRangeType
 import kotlin.time.Duration
 
 /**
@@ -118,7 +120,7 @@ fun PlaybackOverlay(
     onClickPlaylist: (BaseItem) -> Unit = {},
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
-    val dimControls = dimHdrOsd && rememberHdrVideoTrack(player)
+    val dimControls = dimHdrOsd && (rememberHdrVideoTrack(player) || currentPlayback.hasOriginalDolbyVision())
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     // Will be used for preview/trick play images
     var seekProgressMs by remember(seekBarFocused) { mutableLongStateOf(player.currentPosition) }
@@ -420,11 +422,24 @@ private fun Player.hasSelectedHdrVideoTrack(): Boolean =
                     val format = group.getTrackFormat(index)
                     val transfer = format.colorInfo?.colorTransfer
                     format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+                        format.codecs?.startsWith("dvhe.", ignoreCase = true) == true ||
+                        format.codecs?.startsWith("dvh1.", ignoreCase = true) == true ||
                         transfer == C.COLOR_TRANSFER_ST2084 ||
                         transfer == C.COLOR_TRANSFER_HLG
                 }
             }
     }
+
+// A Dolby Vision direct-play decoder can expose the HEVC base layer as its track format.
+private fun CurrentPlayback?.hasOriginalDolbyVision(): Boolean {
+    if (this == null || (playMethod != PlayMethod.DIRECT_PLAY && playMethod != PlayMethod.DIRECT_STREAM)) {
+        return false
+    }
+    val range = mediaSourceInfo.mediaStreams
+        ?.firstOrNull { it.type == MediaStreamType.VIDEO }
+        ?.videoRangeType
+    return range != VideoRangeType.DOVI_INVALID && range?.name?.startsWith("DOVI") == true
+}
 
 private fun Modifier.dimPlaybackControls(): Modifier =
     drawWithCache {
