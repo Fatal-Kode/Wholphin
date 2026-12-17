@@ -13,7 +13,7 @@
     <string name="cancel_series_recording">Prekini Snimanje Serije</string>
     <string name="cancel">Prekini</string>
     <string name="chapters">Poglavlja</string>
-    <string name="choose_stream">Izaberi</string>
+    <string name="choose_stream">Izaberi %1$s</string>
     <string name="clear_image_cache">Očisti keš slika</string>
     <string name="collection">Kolekcija</string>
     <string name="collections">Kolekcije</string>

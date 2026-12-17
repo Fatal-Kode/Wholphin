@@ -1,17 +1,10 @@
 package com.github.damontecres.wholphin.services
 
-import android.Manifest
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
@@ -21,9 +14,12 @@ import com.github.damontecres.wholphin.services.UpdateChecker.Companion.ASSET_NA
 import com.github.damontecres.wholphin.services.hilt.StandardOkHttpClient
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.showToast
+import com.github.damontecres.wholphin.util.RestrictedHttp
 import com.github.damontecres.wholphin.util.Version
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -33,13 +29,15 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import timber.log.Timber
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.MessageDigest
 import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -56,12 +54,13 @@ class UpdateChecker
         @param:ApplicationContext private val context: Context,
         @param:StandardOkHttpClient private val okHttpClient: OkHttpClient,
     ) {
+        private val updateHttp = okHttpClient.newBuilder()
+            .followRedirects(false).followSslRedirects(false).build()
+
         companion object {
             private const val UPDATE_FEED = "https://api.github.com/repos/Fatal-Kode/Wholphin/releases/latest"
             const val ASSET_NAME = "Wholphin"
             const val APK_NAME = "$ASSET_NAME.apk"
-
-            private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 
             private val NOTE_REGEX = Regex("<!-- app-note:(.+) -->")
 
@@ -155,7 +154,7 @@ class UpdateChecker
             }
 
         private fun getRelease(request: Request): Release? {
-            return okHttpClient.newCall(request).execute().use {
+            return RestrictedHttp.get(updateHttp, request, RestrictedHttp::isReleaseApi).use {
                 if (it.isSuccessful) {
                     val result = Json.parseToJsonElement(it.body.string())
                     val name = result.jsonObject["name"]?.jsonPrimitive?.contentOrNull
@@ -167,6 +166,10 @@ class UpdateChecker
                         result.jsonObject["assets"]
                             ?.jsonArray
                             ?.let { assets -> getDownloadUrl(assets, BuildConfig.DEBUG) }
+                            ?.takeIf { url -> url.toHttpUrlOrNull()?.let(RestrictedHttp::isReleaseDownload) == true }
+                    val digest = result.jsonObject["assets"]?.jsonArray?.firstOrNull { asset ->
+                        asset.jsonObject["browser_download_url"]?.jsonPrimitive?.contentOrNull == downloadUrl
+                    }?.jsonObject?.get("digest")?.jsonPrimitive?.contentOrNull
                     Timber.v("version=$version, downloadUrl=$downloadUrl")
                     if (version != null) {
                         val notes =
@@ -179,7 +182,7 @@ class UpdateChecker
                             } else {
                                 emptyList()
                             }
-                        return@use Release(version, downloadUrl, publishedAt, body, notes)
+                        return@use Release(version, downloadUrl, publishedAt, body, notes, digest)
                     } else {
                         Timber.w("Update version parsing failed. name=$name")
                     }
@@ -199,158 +202,65 @@ class UpdateChecker
             callback: DownloadCallback,
         ) {
             withContext(WholphinDispatchers.IO) {
+                val url = release.downloadUrl?.toHttpUrlOrNull()
+                    ?.takeIf(RestrictedHttp::isReleaseDownload)
+                    ?: throw IOException("Invalid Wholphin release URL")
+                val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+                val target = File(dir, APK_NAME)
+                val partial = File(dir, "$APK_NAME.part.apk")
                 cleanup()
-                val request =
-                    Request
-                        .Builder()
-                        .url(release.downloadUrl!!)
-                        .get()
-                        .build()
-                okHttpClient.newCall(request).execute().use {
-                    if (it.isSuccessful) {
-                        Timber.v("Request successful for ${release.downloadUrl}")
-                        callback.contentLength(it.body.contentLength())
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            val contentValues =
-                                ContentValues().apply {
-                                    put(MediaStore.MediaColumns.DISPLAY_NAME, APK_NAME)
-                                    put(MediaStore.MediaColumns.MIME_TYPE, APK_MIME_TYPE)
-                                    put(
-                                        MediaStore.MediaColumns.RELATIVE_PATH,
-                                        Environment.DIRECTORY_DOWNLOADS,
-                                    )
-                                }
-                            val resolver = context.contentResolver
-                            val uri =
-                                resolver.insert(
-                                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                                    contentValues,
-                                )
-                            if (uri != null) {
-                                it.body.byteStream().use { input ->
-                                    resolver.openOutputStream(uri).use { output ->
-                                        copyTo(input, output!!, callback = callback)
-                                    }
-                                }
-
-                                val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-                                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                intent.data = uri
-                                context.startActivity(intent)
-                            } else {
-                                Timber.e("Resolver URI is null, trying fallback")
-//                                showToast(context, "Unable to download the apk")
-                                val targetFile = fallbackDownload(it, callback)
-                                val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-                                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                intent.data =
-                                    FileProvider.getUriForFile(
-                                        context,
-                                        context.packageName + ".provider",
-                                        targetFile,
-                                    )
-                                context.startActivity(intent)
-                            }
-                        } else {
-                            val targetFile = fallbackDownload(it, callback)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                                val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-                                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                intent.data =
-                                    FileProvider.getUriForFile(
-                                        context,
-                                        context.packageName + ".provider",
-                                        targetFile,
-                                    )
-                                context.startActivity(intent)
-                            } else {
-                                val intent = Intent(Intent.ACTION_VIEW)
-                                intent.setDataAndType(Uri.fromFile(targetFile), APK_MIME_TYPE)
-                                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                context.startActivity(intent)
+                val job = coroutineContext.job
+                try {
+                    RestrictedHttp.get(
+                        updateHttp,
+                        Request.Builder().url(url).build(),
+                        RestrictedHttp::isReleaseAsset,
+                        { call -> job.invokeOnCompletion { call.cancel() } },
+                    ).use { response ->
+                        if (!response.isSuccessful) throw IOException("Download failed: HTTP ${response.code}")
+                        callback.contentLength(response.body.contentLength())
+                        partial.outputStream().use { output ->
+                            response.body.byteStream().use { input -> copyTo(input, output, callback = callback) }
+                        }
+                    }
+                    coroutineContext.ensureActive()
+                    release.digest?.let { expected ->
+                        if (!expected.matches(Regex("sha256:[0-9a-fA-F]{64}"))) {
+                            throw IOException("Unsupported release checksum")
+                        }
+                        val hash = MessageDigest.getInstance("SHA-256")
+                        partial.inputStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                hash.update(buffer, 0, count)
                             }
                         }
-                    } else {
-                        Timber.v("Request failed for ${release.downloadUrl}: ${it.code}")
-                        showToast(context, "Error downloading the apk: ${it.code}")
+                        val actual = hash.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                        if (!expected.substringAfter(':').equals(actual, ignoreCase = true)) {
+                            throw IOException("Release checksum mismatch")
+                        }
                     }
+                    val archive = context.packageManager.getPackageArchiveInfo(partial.absolutePath, 0)
+                    if (archive?.packageName != context.packageName) throw IOException("Unexpected APK package")
+                    if (!partial.renameTo(target)) throw IOException("Could not finalize APK")
+                    val intent = Intent(Intent.ACTION_INSTALL_PACKAGE)
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    intent.data = FileProvider.getUriForFile(context, context.packageName + ".provider", target)
+                    context.startActivity(intent)
+                } finally {
+                    partial.delete()
                 }
             }
         }
 
-        private suspend fun fallbackDownload(
-            response: Response,
-            callback: DownloadCallback,
-        ): File {
-            val downloadDir =
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            downloadDir.mkdirs()
-            val targetFile = File(downloadDir, APK_NAME)
-            targetFile.outputStream().use { output ->
-                response.body.byteStream().use { input ->
-                    copyTo(input, output, callback = callback)
-                }
-            }
-            return targetFile
-        }
-
-        /**
-         * Check if the app has permission to write the download
-         */
-        fun hasPermissions(): Boolean =
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
-                (
-                    ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                    ) == PackageManager.PERMISSION_GRANTED &&
-                        ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.READ_EXTERNAL_STORAGE,
-                        ) == PackageManager.PERMISSION_GRANTED
-                )
-
-        /**
-         * Delete previously downloaded APKs
-         */
+        /** Delete only this application's previously downloaded APK files. */
         fun cleanup() {
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    context.contentResolver
-                        .query(
-                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                            arrayOf(
-                                MediaStore.MediaColumns._ID,
-                                MediaStore.Files.FileColumns.DISPLAY_NAME,
-                            ),
-                            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.MIME_TYPE} = ?",
-                            arrayOf(context.getString(R.string.app_name) + "%", APK_MIME_TYPE),
-                            null,
-                        )?.use { cursor ->
-                            while (cursor.moveToNext()) {
-                                val id = cursor.getString(0)
-                                val displayName = cursor.getString(1)
-                                Timber.v("id=$id, displayName=$displayName")
-                            }
-                        }
-                    val deletedRows =
-                        context.contentResolver.delete(
-                            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND ${MediaStore.MediaColumns.MIME_TYPE} = ?",
-                            arrayOf("$ASSET_NAME%", APK_MIME_TYPE),
-                        )
-                    Timber.i("Deleted $deletedRows rows")
-                } else {
-                    val downloadDir =
-                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    val targetFile = File(downloadDir, APK_NAME)
-                    if (targetFile.exists()) {
-                        targetFile.delete()
-                    }
-                }
-            } catch (ex: Exception) {
-                Timber.e(ex, "Exception during cleanup")
-            }
+            val dir = File(context.cacheDir, "updates")
+            File(dir, APK_NAME).delete()
+            File(dir, "$APK_NAME.part.apk").delete()
         }
     }
 
@@ -361,6 +271,7 @@ data class Release(
     val publishedAt: String?,
     val body: String?,
     val notes: List<String>,
+    val digest: String? = null,
 ) {
     val content =
         "# ${version}\n" +
@@ -392,6 +303,7 @@ suspend fun copyTo(
         val buffer = ByteArray(bufferSize)
         var bytes = input.read(buffer)
         while (bytes >= 0) {
+            coroutineContext.ensureActive()
             out.write(buffer, 0, bytes)
             bytesCopied += bytes
             callback.bytesDownloaded(bytesCopied)

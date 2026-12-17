@@ -1,6 +1,8 @@
 name: Wholphin release
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -11,14 +13,46 @@ on:
         required: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: wholphin-main-release
-  cancel-in-progress: true
+  group: wholphin-${{ github.event_name == 'pull_request' && github.ref || 'main-release' }}
+  cancel-in-progress: false
 
 jobs:
+  quality:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_TOOLS_VERSION: '36.0.0'
+      NDK_VERSION: '29.0.14206865'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: zulu
+          java-version: '21'
+          cache: gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platform-tools build-tools;${{ env.BUILD_TOOLS_VERSION }} ndk;${{ env.NDK_VERSION }}"
+      - name: Add NDK to PATH
+        run: |
+          ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+          printf '%s\n' "$ndk" "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Compile and run unit tests
+        run: ./gradlew testDefaultDebugUnitTest
+      - name: Android lint (advisory)
+        continue-on-error: true
+        run: ./gradlew lintDefaultDebug
   apk:
+    needs: quality
+    permissions:
+      contents: write
     if: github.ref == 'refs/heads/main' && github.repository == 'Fatal-Kode/Wholphin'
     runs-on: ubuntu-latest
     env:
