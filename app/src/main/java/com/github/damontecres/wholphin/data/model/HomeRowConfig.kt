@@ -10,7 +10,6 @@ import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.components.ViewOptionImageType
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
-import com.github.damontecres.wholphin.ui.main.settings.Options
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -275,8 +274,8 @@ data class HomeRowViewOptions(
      */
     fun ensureValid(): HomeRowViewOptions =
         copy(
-            heightDp = heightDp.coerceIn(Options.ViewOptionsCardHeight.min.toInt(), Options.ViewOptionsCardHeight.max.toInt()),
-            spacing = spacing.coerceIn(Options.ViewOptionsSpacing.min.toInt(), Options.ViewOptionsSpacing.max.toInt()),
+            heightDp = heightDp.coerceIn(64, Cards.HEIGHT_2X3_DP + 64),
+            spacing = spacing.coerceIn(0, 32),
         )
 
     companion object {
