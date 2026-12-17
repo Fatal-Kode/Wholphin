@@ -7,11 +7,11 @@
         </trust-anchors>
     </base-config>
     <domain-config cleartextTrafficPermitted="false">
-        <domain>github.com</domain>
-        <domain>api.github.com</domain>
-        <domain>release-assets.githubusercontent.com</domain>
-        <domain>objects.githubusercontent.com</domain>
-        <domain>github-releases.githubusercontent.com</domain>
+        <domain includeSubdomains="false">github.com</domain>
+        <domain includeSubdomains="false">api.github.com</domain>
+        <domain includeSubdomains="false">release-assets.githubusercontent.com</domain>
+        <domain includeSubdomains="false">objects.githubusercontent.com</domain>
+        <domain includeSubdomains="false">github-releases.githubusercontent.com</domain>
         <trust-anchors>
             <certificates src="system"/>
         </trust-anchors>
