@@ -1,6 +1,5 @@
 package com.github.damontecres.wholphin.ui.setup
 
-import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -172,23 +171,12 @@ fun InstallUpdatePage(
     OneTimeLaunchedEffect { viewModel.init() }
 
     val state by viewModel.state.collectAsState()
-    var permissions by remember { mutableStateOf(viewModel.updater.hasPermissions()) }
     val context = LocalContext.current
     val installPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && context.packageManager.canRequestPackageInstalls()) {
             state.release?.let(viewModel::installRelease)
         }
     }
-    val launcher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission(),
-        ) { isGranted: Boolean ->
-            if (isGranted) {
-                permissions = true
-            } else {
-                // TODO
-            }
-        }
     when (val st = state.loading) {
         is LoadingState.Error -> {
             ErrorMessage(st, modifier)
@@ -207,9 +195,7 @@ fun InstallUpdatePage(
                     currentVersion = viewModel.currentVersion,
                     release = release,
                     onInstallRelease = {
-                        if (!permissions) {
-                            launcher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
                             val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
                             try {
                                 installPermissionLauncher.launch(intent)

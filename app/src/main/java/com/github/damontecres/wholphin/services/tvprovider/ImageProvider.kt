@@ -8,6 +8,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.github.damontecres.wholphin.BuildConfig
+import com.github.damontecres.wholphin.data.JellyfinServerDao
+import com.github.damontecres.wholphin.util.RestrictedHttp
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,14 +56,29 @@ class ImageProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
     ) = 0
 
-    private val okHttpClient = OkHttpClient()
+    private val okHttpClient = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface ServerAccess {
+        fun serverDao(): JellyfinServerDao
+    }
 
     suspend fun loadBitmap(url: String): Bitmap? =
         withContext(Dispatchers.IO) {
-            val call = okHttpClient.newCall(Request.Builder().url(url).build())
-            coroutineContext.job.invokeOnCompletion { call.cancel() }
-
-            call.execute().use { response ->
+            val application = context?.applicationContext ?: throw IOException("Provider is not attached")
+            val serverUrls = EntryPointAccessors.fromApplication(application, ServerAccess::class.java)
+                .serverDao().getServers().map { it.server.url }
+            val source = url.toHttpUrlOrNull() ?: throw IOException("Invalid image URL")
+            // Only follow redirects to the same configured Jellyfin server and image endpoint.
+            val matchingServers = serverUrls.filter { RestrictedHttp.isServerImage(source, listOf(it)) }
+            val job = coroutineContext.job
+            RestrictedHttp.get(
+                okHttpClient,
+                Request.Builder().url(source).build(),
+                { RestrictedHttp.isServerImage(it, matchingServers) },
+                { call -> job.invokeOnCompletion { call.cancel() } },
+            ).use { response ->
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
                 BitmapFactory.decodeStream(response.body.byteStream())
             }
@@ -68,7 +90,8 @@ class ImageProvider : ContentProvider() {
         uri: Uri,
         mode: String,
     ): ParcelFileDescriptor? {
-        val src = requireNotNull(uri.getQueryParameter("src"))
+        if (mode != "r") throw java.io.FileNotFoundException("Read-only image provider")
+        val src = uri.getQueryParameter("src") ?: throw java.io.FileNotFoundException("Missing image URL")
         val (read, write) = ParcelFileDescriptor.createReliablePipe()
 
         scope.launch {

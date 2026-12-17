@@ -77,7 +77,7 @@ private class TrueHdChunkExtractor(
     }
 }
 
-private class TrueHdTrackOutput(
+internal class TrueHdTrackOutput(
     delegate: TrackOutput,
 ) : ForwardingTrackOutput(delegate) {
     private var isTrueHd = false

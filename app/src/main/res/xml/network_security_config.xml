@@ -6,4 +6,14 @@
             <certificates src="user"/>
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain>github.com</domain>
+        <domain>api.github.com</domain>
+        <domain>release-assets.githubusercontent.com</domain>
+        <domain>objects.githubusercontent.com</domain>
+        <domain>github-releases.githubusercontent.com</domain>
+        <trust-anchors>
+            <certificates src="system"/>
+        </trust-anchors>
+    </domain-config>
 </network-security-config>
