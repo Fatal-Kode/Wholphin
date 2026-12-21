@@ -680,13 +680,6 @@ sealed interface AppPreference<Pref, T> {
                 summaryOff = R.string.disabled,
             )
 
-        val SeerrIntegration =
-            AppClickablePreference<AppPreferences>(
-                title = R.string.seerr_integration,
-                getter = { },
-                setter = { prefs, _ -> prefs },
-            )
-
         val SlideshowDuration =
             AppSliderPreference<AppPreferences>(
                 title = R.string.slideshow_duration,

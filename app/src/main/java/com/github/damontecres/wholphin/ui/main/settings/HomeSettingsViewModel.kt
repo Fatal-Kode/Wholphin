@@ -12,6 +12,7 @@ import com.github.damontecres.wholphin.data.model.BaseItem
 import com.github.damontecres.wholphin.data.model.HasHomeRowTitle
 import com.github.damontecres.wholphin.data.model.HomePageSettings
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
+import com.github.damontecres.wholphin.data.model.isSupportedHomeRow
 import com.github.damontecres.wholphin.data.model.HomeRowConfig.ContinueWatching
 import com.github.damontecres.wholphin.data.model.HomeRowConfig.ContinueWatchingCombined
 import com.github.damontecres.wholphin.data.model.HomeRowConfig.Genres
@@ -19,8 +20,6 @@ import com.github.damontecres.wholphin.data.model.HomeRowConfig.NextUp
 import com.github.damontecres.wholphin.data.model.HomeRowConfig.RecentlyAdded
 import com.github.damontecres.wholphin.data.model.HomeRowConfig.RecentlyReleased
 import com.github.damontecres.wholphin.data.model.HomeRowConfig.Suggestions
-import com.github.damontecres.wholphin.data.model.HomeRowConfig.TvChannels
-import com.github.damontecres.wholphin.data.model.HomeRowConfig.TvPrograms
 import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
 import com.github.damontecres.wholphin.data.model.SUPPORTED_HOME_PAGE_SETTINGS_VERSION
 import com.github.damontecres.wholphin.preferences.AppPreferences
@@ -32,7 +31,6 @@ import com.github.damontecres.wholphin.services.HomeRowConfigDisplay
 import com.github.damontecres.wholphin.services.HomeSettingsService
 import com.github.damontecres.wholphin.services.NavDrawerService
 import com.github.damontecres.wholphin.services.NavigationManager
-import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.ServerPluginApi
 import com.github.damontecres.wholphin.services.UnsupportedHomeSettingsVersionException
 import com.github.damontecres.wholphin.services.UserPreferencesService
@@ -86,7 +84,6 @@ class HomeSettingsViewModel
         private val userPreferencesService: UserPreferencesService,
         private val navDrawerService: NavDrawerService,
         private val backdropService: BackdropService,
-        private val seerrServerRepository: SeerrServerRepository,
         private val serverPluginApi: ServerPluginApi,
         val preferencesDataStore: DataStore<AppPreferences>,
         val navigationManager: NavigationManager,
@@ -112,8 +109,6 @@ class HomeSettingsViewModel
                 }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
         private var idCounter by Delegates.notNull<Int>()
-
-        val discoverEnabled = seerrServerRepository.active
 
         private var originalSettings: HomePageSettings? = null
 
@@ -280,9 +275,6 @@ class HomeSettingsViewModel
                             throw IllegalArgumentException("Should use a different addRow() instead")
                         }
 
-                        MetaRowType.DISCOVER -> {
-                            TODO()
-                        }
                     }
                 updateState {
                     it.copy(
@@ -364,36 +356,6 @@ class HomeSettingsViewModel
                                 id = id,
                                 title = title,
                                 config = Suggestions(library.itemId, viewOptions),
-                            )
-                        }
-
-                        LibraryRowType.TV_CHANNELS -> {
-                            val title = ResStringProvider(R.string.channels)
-                            HomeRowConfigDisplay(
-                                id = id,
-                                title = title,
-                                config =
-                                    TvChannels(
-                                        viewOptions = HomeRowViewOptions.liveTvDefault,
-                                    ),
-                            )
-                        }
-
-                        LibraryRowType.TV_PROGRAMS -> {
-                            val title = ResStringProvider(R.string.watch_live)
-                            HomeRowConfigDisplay(
-                                id = id,
-                                title = title,
-                                config = TvPrograms(),
-                            )
-                        }
-
-                        LibraryRowType.RECENTLY_RECORDED -> {
-                            val title = getRecentlyAddedTitle(library.name)
-                            HomeRowConfigDisplay(
-                                id = id,
-                                title = title,
-                                config = RecentlyAdded(library.itemId),
                             )
                         }
 
@@ -507,7 +469,7 @@ class HomeSettingsViewModel
                         if (result != null) {
                             Timber.v("Got remote settings")
                             val newRows =
-                                result.rows.mapIndexed { index, config ->
+                                result.rows.filter { it.isSupportedHomeRow() }.mapIndexed { index, config ->
                                     homeSettingsService.resolve(index, config)
                                 }
                             idCounter = newRows.maxOfOrNull { it.id }?.plus(1) ?: 0
@@ -640,7 +602,7 @@ class HomeSettingsViewModel
                     if (result != null) {
                         Timber.v("Got remote settings")
                         val newRows =
-                            result.rows.mapIndexed { index, config ->
+                            result.rows.filter { it.isSupportedHomeRow() }.mapIndexed { index, config ->
                                 homeSettingsService.resolve(index, config)
                             }
                         idCounter = newRows.maxOfOrNull { it.id }?.plus(1) ?: 0

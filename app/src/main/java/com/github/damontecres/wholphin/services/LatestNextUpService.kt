@@ -25,6 +25,7 @@ import org.jellyfin.sdk.model.api.ItemSortBy
 import org.jellyfin.sdk.model.api.MediaType
 import org.jellyfin.sdk.model.api.SortOrder
 import org.jellyfin.sdk.model.api.request.GetNextUpRequest
+import com.github.damontecres.wholphin.util.liveTvItemKinds
 import org.jellyfin.sdk.model.api.request.GetResumeItemsRequest
 import org.jellyfin.sdk.model.serializer.UUIDSerializer
 import timber.log.Timber
@@ -61,7 +62,7 @@ class LatestNextUpService
                     fields = SlimItemFields,
                     limit = limit,
                     mediaTypes = listOf(MediaType.VIDEO),
-                    excludeItemTypes = if (!includeEpisodes) listOf(BaseItemKind.EPISODE) else null,
+                    excludeItemTypes = liveTvItemKinds.toList() + if (!includeEpisodes) listOf(BaseItemKind.EPISODE) else emptyList(),
                     enableTotalRecordCount = false,
                 )
             val items =

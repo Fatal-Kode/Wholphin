@@ -24,5 +24,5 @@ data class ServerUserConfig(
         policy = userDto.policy,
     )
 
-    val tvAccess: Boolean get() = policy?.enableLiveTvAccess == true
+    val tvAccess: Boolean get() = false
 }

@@ -15,6 +15,7 @@ import com.github.damontecres.wholphin.ui.nav.NavDrawerItem
 import com.github.damontecres.wholphin.ui.nav.ServerNavDrawerItem
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.util.WholphinDispatchers
+import com.github.damontecres.wholphin.util.liveTvItemKinds
 import com.github.damontecres.wholphin.util.supportedCollectionTypes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -27,8 +28,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.api.client.ApiClient
-import org.jellyfin.sdk.api.client.exception.InvalidStatusException
-import org.jellyfin.sdk.api.client.extensions.liveTvApi
 import org.jellyfin.sdk.api.client.extensions.userViewApi
 import org.jellyfin.sdk.model.api.CollectionType
 import org.jellyfin.sdk.model.api.UserDto
@@ -92,41 +91,22 @@ class NavDrawerService
          */
         suspend fun getAllUserLibraries(
             userId: UUID,
-            tvAccess: Boolean,
+            @Suppress("UNUSED_PARAMETER") tvAccess: Boolean,
         ): List<Library> {
             val userViews =
                 api.userViewApi
                     .getUserViews(userId = userId)
                     .content.items
-            val recordingFolders =
-                if (tvAccess) {
-                    try {
-                        api.liveTvApi
-                            .getRecordingFolders(userId = userId)
-                            .content.items
-                            .map { it.id }
-                            .toSet()
-                    } catch (ex: InvalidStatusException) {
-                        if (ex.status == 401 || ex.status == 403) {
-                            Timber.w("Got HTTP %s querying for recording folders", ex.status)
-                            emptySet()
-                        } else {
-                            throw ex
-                        }
-                    }
-                } else {
-                    emptySet()
-                }
             val libraries =
                 userViews
-                    .filter { it.collectionType in supportedCollectionTypes || it.id in recordingFolders }
+                    .filter { it.collectionType in supportedCollectionTypes && it.type !in liveTvItemKinds }
                     .map {
                         Library(
                             itemId = it.id,
                             name = it.name ?: "",
                             type = it.type,
                             collectionType = it.collectionType ?: CollectionType.UNKNOWN,
-                            isRecordingFolder = it.id in recordingFolders,
+                            isRecordingFolder = false,
                         )
                     }
             return libraries
@@ -155,27 +135,14 @@ class NavDrawerService
         suspend fun updateNavDrawer(
             user: JellyfinUser,
             userDto: ServerUserConfig,
-            discoverActive: Boolean,
+            @Suppress("UNUSED_PARAMETER") discoverActive: Boolean,
         ) {
-            val builtins =
-                buildList {
-                    add(NavDrawerItem.Favorites)
-                    if (discoverActive) add(NavDrawerItem.Discover)
-                }
+            val builtins = listOf(NavDrawerItem.Favorites)
             val allLibraries = getAllUserLibraries(user.id, userDto.tvAccess)
             val libraries =
                 allLibraries
                     .map {
-                        val destination =
-                            if (it.isRecordingFolder) {
-                                Destination.Recordings(it.itemId)
-                            } else {
-                                Destination.MediaItem(
-                                    it.itemId,
-                                    it.type,
-                                    it.collectionType,
-                                )
-                            }
+                        val destination = Destination.MediaItem(it.itemId, it.type, it.collectionType)
                         ServerNavDrawerItem(
                             itemId = it.itemId,
                             name = it.name,
@@ -225,4 +192,4 @@ data class NavDrawerItemState(
     val allLibraries: List<Library> = emptyList(),
 )
 
-val UserDto.tvAccess: Boolean get() = policy?.enableLiveTvAccess == true
+val UserDto.tvAccess: Boolean get() = false

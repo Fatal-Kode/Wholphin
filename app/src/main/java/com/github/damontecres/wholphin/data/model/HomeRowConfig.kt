@@ -10,6 +10,7 @@ import com.github.damontecres.wholphin.ui.AspectRatio
 import com.github.damontecres.wholphin.ui.Cards
 import com.github.damontecres.wholphin.ui.components.ViewOptionImageType
 import com.github.damontecres.wholphin.ui.data.SortAndDirection
+import com.github.damontecres.wholphin.util.liveTvItemKinds
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -223,6 +224,22 @@ sealed interface HomeRowConfig {
         override fun updateViewOptions(viewOptions: HomeRowViewOptions): CustomEndpoint = this.copy(viewOptions = viewOptions)
     }
 }
+
+
+/** Ignore obsolete live-TV rows when importing older local or server home layouts. */
+fun HomeRowConfig.isSupportedHomeRow(): Boolean =
+    when (this) {
+        is HomeRowConfig.Recordings,
+        is HomeRowConfig.TvPrograms,
+        is HomeRowConfig.TvChannels,
+        -> false
+
+        is HomeRowConfig.Favorite -> kind !in liveTvItemKinds
+        is HomeRowConfig.GetItems -> filter.includeItemTypes.orEmpty().let { types -> types.isEmpty() || types.any { it !in liveTvItemKinds } }
+        is HomeRowConfig.ByParent -> filter.includeItemTypes.isNullOrEmpty() || filter.includeItemTypes.any { it !in liveTvItemKinds }
+        is HomeRowConfig.CustomEndpoint -> endpoint.substringBefore('?').split('/').none { it.equals("LiveTv", ignoreCase = true) }
+        else -> true
+    }
 
 @Serializable
 data class KeyValueEntry(

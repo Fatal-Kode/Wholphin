@@ -9,6 +9,7 @@ import com.github.damontecres.wholphin.data.ServerRepository
 import com.github.damontecres.wholphin.data.model.HomePageSettings
 import com.github.damontecres.wholphin.data.model.HomeRowConfig
 import com.github.damontecres.wholphin.data.model.HomeRowViewOptions
+import com.github.damontecres.wholphin.data.model.isSupportedHomeRow
 import com.github.damontecres.wholphin.data.model.JellyfinUser
 import com.github.damontecres.wholphin.data.model.SUPPORTED_HOME_PAGE_SETTINGS_VERSION
 import com.github.damontecres.wholphin.preferences.DefaultUserConfiguration
@@ -192,7 +193,7 @@ class HomeSettingsService
             )
             return settings?.let {
                 val resolvedRows =
-                    settings.rows.mapIndexed { index, config ->
+                    settings.rows.filter { it.isSupportedHomeRow() }.mapIndexed { index, config ->
                         resolve(index, config)
                     }
                 HomePageResolvedSettings(userId, resolvedSource, resolvedRows)
@@ -262,7 +263,7 @@ class HomeSettingsService
             settings: HomePageSettings,
         ) {
             val resolvedRows =
-                settings.rows.mapIndexed { index, config ->
+                settings.rows.filter { it.isSupportedHomeRow() }.mapIndexed { index, config ->
                     resolve(index, config)
                 }
             currentSettings.update { it.copy(rows = resolvedRows) }
@@ -355,13 +356,7 @@ class HomeSettingsService
                             )
                             val config =
                                 when (sectionType) {
-                                    HomeSectionType.ACTIVE_RECORDINGS -> {
-                                        HomeRowConfigDisplay(
-                                            id = id++,
-                                            title = ResStringProvider(R.string.active_recordings),
-                                            config = HomeRowConfig.Recordings(),
-                                        )
-                                    }
+                                    HomeSectionType.ACTIVE_RECORDINGS -> null
 
                                     HomeSectionType.RESUME -> {
                                         HomeRowConfigDisplay(
@@ -379,17 +374,7 @@ class HomeSettingsService
                                         )
                                     }
 
-                                    HomeSectionType.LIVE_TV -> {
-                                        if (userDto.tvAccess) {
-                                            HomeRowConfigDisplay(
-                                                id = id++,
-                                                title = ResStringProvider(R.string.watch_live),
-                                                config = HomeRowConfig.TvPrograms(),
-                                            )
-                                        } else {
-                                            null
-                                        }
-                                    }
+                                    HomeSectionType.LIVE_TV -> null
 
                                     HomeSectionType.LATEST_MEDIA -> {
                                         // Handled below

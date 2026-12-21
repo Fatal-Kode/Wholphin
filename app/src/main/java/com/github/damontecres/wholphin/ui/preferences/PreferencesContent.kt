@@ -56,7 +56,6 @@ import com.github.damontecres.wholphin.preferences.lazyListWrapScrolling
 import com.github.damontecres.wholphin.preferences.screensaverPreferences
 import com.github.damontecres.wholphin.preferences.updatePlaybackPreferences
 import com.github.damontecres.wholphin.services.Release
-import com.github.damontecres.wholphin.services.SeerrConnectionStatus
 import com.github.damontecres.wholphin.services.UpdateChecker
 import com.github.damontecres.wholphin.ui.components.ErrorMessage
 import com.github.damontecres.wholphin.ui.components.LoadingPage
@@ -69,9 +68,6 @@ import com.github.damontecres.wholphin.ui.preferences.subtitle.SubtitleSettings
 import com.github.damontecres.wholphin.ui.serverSupportedMessage
 import com.github.damontecres.wholphin.ui.setup.ReleaseNotes
 import com.github.damontecres.wholphin.ui.setup.UpdateViewModel
-import com.github.damontecres.wholphin.ui.setup.seerr.SeerrDialog
-import com.github.damontecres.wholphin.ui.setup.seerr.SeerrDialogMode
-import com.github.damontecres.wholphin.ui.setup.seerr.SwitchSeerrViewModel
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
@@ -87,7 +83,6 @@ fun PreferencesContent(
     modifier: Modifier = Modifier,
     viewModel: PreferencesViewModel = hiltViewModel(),
     updateVM: UpdateViewModel = hiltViewModel(),
-    seerrVm: SwitchSeerrViewModel = hiltViewModel(),
     onFocus: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
@@ -110,8 +105,6 @@ fun PreferencesContent(
         }
 
     var cacheUsage by remember { mutableStateOf(CacheUsage(0, 0, 0)) }
-    val seerrConnection by viewModel.seerrConnection.collectAsState()
-    var seerrDialogMode by remember { mutableStateOf<SeerrDialogMode>(SeerrDialogMode.None) }
     var showLocaleChoiceDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -460,51 +453,6 @@ fun PreferencesContent(
                                     )
                                 }
 
-                                AppPreference.SeerrIntegration -> {
-                                    ClickPreference(
-                                        title = stringResource(pref.title),
-                                        onClick = {
-                                            seerrDialogMode =
-                                                when (val conn = seerrConnection.connection) {
-                                                    is SeerrConnectionStatus.Error -> {
-                                                        SeerrDialogMode.Error(
-                                                            conn.server,
-                                                            conn.user,
-                                                            conn.ex,
-                                                        )
-                                                    }
-
-                                                    SeerrConnectionStatus.NotConfigured -> {
-                                                        SeerrDialogMode.Add
-                                                    }
-
-                                                    is SeerrConnectionStatus.Success -> {
-                                                        SeerrDialogMode.Remove(
-                                                            conn.current,
-                                                        )
-                                                    }
-                                                }
-                                        },
-                                        modifier = focusModifier,
-                                        summary =
-                                            when (seerrConnection.connection) {
-                                                is SeerrConnectionStatus.Error -> {
-                                                    stringResource(R.string.voice_error_server)
-                                                }
-
-                                                SeerrConnectionStatus.NotConfigured -> {
-                                                    stringResource(R.string.add_server)
-                                                }
-
-                                                is SeerrConnectionStatus.Success -> {
-                                                    stringResource(R.string.enabled)
-                                                }
-                                            },
-                                        onLongClick = {},
-                                        interactionSource = interactionSource,
-                                    )
-                                }
-
                                 ScreensaverPreference.Start -> {
                                     ClickPreference(
                                         title = stringResource(pref.title),
@@ -592,13 +540,6 @@ fun PreferencesContent(
             }
         }
     }
-
-    SeerrDialog(
-        seerrDialogMode = seerrDialogMode,
-        seerrConnection = seerrConnection,
-        onDismissRequest = { seerrDialogMode = SeerrDialogMode.None },
-        seerrVm = seerrVm,
-    )
 
     if (showVersionDialog) {
         LaunchedEffect(Unit) {

@@ -58,19 +58,7 @@ fun HomeLibraryRowTypeList(
 
 fun getSupportedRowTypes(library: Library): List<LibraryRowType> =
     when {
-        library.isRecordingFolder -> {
-            listOf(
-                LibraryRowType.RECENTLY_RECORDED,
-                LibraryRowType.GENRES,
-            )
-        }
-
-        library.collectionType == CollectionType.LIVETV -> {
-            listOf(
-                LibraryRowType.TV_CHANNELS,
-                LibraryRowType.TV_PROGRAMS,
-            )
-        }
+        library.isRecordingFolder || library.collectionType == CollectionType.LIVETV -> emptyList()
 
         library.collectionType == CollectionType.TVSHOWS -> {
             listOf(
@@ -131,9 +119,6 @@ enum class LibraryRowType(
     SUGGESTIONS(R.string.suggestions),
     GENRES(R.string.genres),
     STUDIOS(R.string.studios),
-    TV_CHANNELS(R.string.channels),
-    TV_PROGRAMS(R.string.watch_live),
-    RECENTLY_RECORDED(R.string.recently_recorded),
     COLLECTION(R.string.collection),
     PLAYLIST(R.string.playlist),
     BY_PARENT(R.string.library),

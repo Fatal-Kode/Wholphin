@@ -1,8 +1,6 @@
 package com.github.damontecres.wholphin.services
 
-import com.github.damontecres.wholphin.BuildConfig
 import com.github.damontecres.wholphin.api.seerr.SeerrApiClient
-import com.github.damontecres.wholphin.ui.isNotNullOrBlank
 import com.github.damontecres.wholphin.ui.setup.seerr.createSeerrApiUrl
 import okhttp3.OkHttpClient
 
@@ -20,7 +18,7 @@ class SeerrApi(
         )
         private set
 
-    val active: Boolean get() = api.baseUrl.isNotNullOrBlank() && BuildConfig.DISCOVER_ENABLED
+    val active: Boolean get() = false
 
     fun update(
         baseUrl: String,

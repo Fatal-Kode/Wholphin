@@ -13,7 +13,6 @@ import com.github.damontecres.wholphin.services.BackdropService
 import com.github.damontecres.wholphin.services.NavigationManager
 import com.github.damontecres.wholphin.services.Release
 import com.github.damontecres.wholphin.services.ScreensaverService
-import com.github.damontecres.wholphin.services.SeerrServerRepository
 import com.github.damontecres.wholphin.services.ServerReportService
 import com.github.damontecres.wholphin.services.UpdateChecker
 import com.github.damontecres.wholphin.ui.launchIO
@@ -40,7 +39,6 @@ class PreferencesViewModel
         val backdropService: BackdropService,
         val screensaverService: ScreensaverService,
         private val serverRepository: ServerRepository,
-        private val seerrServerRepository: SeerrServerRepository,
         private val updateChecker: UpdateChecker,
         private val serverReportService: ServerReportService,
     ) : ViewModel() {
@@ -57,7 +55,6 @@ class PreferencesViewModel
                 null,
             )
 
-        val seerrConnection = seerrServerRepository.connection
 
         val releaseNotes = MutableStateFlow<DataLoadingState<Release>>(DataLoadingState.Pending)
 

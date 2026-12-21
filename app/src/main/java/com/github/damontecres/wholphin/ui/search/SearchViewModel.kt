@@ -123,20 +123,7 @@ class SearchViewModel
                             emptyList()
                         }
                     } ?: emptyList()
-                val discoverEnabled =
-                    serverRepository.currentUser?.id?.let { userId ->
-                        try {
-                            keyValueService
-                                .get(
-                                    userId,
-                                    INCLUDE_DISCOVER_KEY,
-                                    true,
-                                ).firstOrNull()
-                        } catch (ex: Exception) {
-                            Timber.e(ex, "Error occurred fetching excluded search types")
-                            true
-                        }
-                    } ?: true
+                val discoverEnabled = false
                 val searchableTypes = determineSearchableTypes(excludedSearchableTypes)
                 val possibleSearchableTypes = determineSearchableTypes(emptyList())
                 _state.update {
@@ -155,7 +142,6 @@ class SearchViewModel
         }
 
         private fun determineSearchableTypes(excludedSearchableTypes: List<BaseItemKind>): List<BaseItemKind> {
-            val tvAccess = serverRepository.currentUserDto?.tvAccess == true
             val searchableTypes =
                 allSearchableTypes.filter {
                     val excluded = excludedSearchableTypes.contains(it)
@@ -164,13 +150,6 @@ class SearchViewModel
                     when (it) {
                         // No library type for person
                         BaseItemKind.PERSON -> !excluded
-
-                        // Remove live tv search if user doesn't have access
-                        BaseItemKind.TV_CHANNEL,
-                        BaseItemKind.LIVE_TV_PROGRAM,
-                        BaseItemKind.TV_PROGRAM,
-                        BaseItemKind.PROGRAM,
-                        -> tvAccess && !excluded
 
                         else -> hasLibrary && !excluded
                     }
@@ -610,8 +589,6 @@ private val allSearchableTypes =
         BaseItemKind.EPISODE,
         BaseItemKind.BOX_SET,
         BaseItemKind.PERSON,
-        BaseItemKind.TV_CHANNEL,
-        BaseItemKind.LIVE_TV_PROGRAM,
         BaseItemKind.MUSIC_VIDEO,
         BaseItemKind.PLAYLIST,
         BaseItemKind.VIDEO,

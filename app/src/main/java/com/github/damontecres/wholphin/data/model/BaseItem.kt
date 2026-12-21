@@ -26,6 +26,7 @@ import com.github.damontecres.wholphin.ui.seasonEpisodePadded
 import com.github.damontecres.wholphin.ui.seriesProductionYears
 import com.github.damontecres.wholphin.ui.timeRemaining
 import com.github.damontecres.wholphin.ui.toServerString
+import com.github.damontecres.wholphin.util.liveTvItemKinds
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import org.jellyfin.sdk.api.client.ApiClient
@@ -277,6 +278,7 @@ data class BaseItem(
      * Convert this [BaseItem] into a [Destination] to navigate to its page in the app
      */
     fun destination(index: Int? = null): Destination {
+        if (type in liveTvItemKinds || data.collectionType == CollectionType.LIVETV) return Destination.Home()
         if (destinationOverride != null) return destinationOverride
         if (data.extraType != null || type == BaseItemKind.TRAILER) {
             // Extras including trailers should always play directly
@@ -306,25 +308,6 @@ data class BaseItem(
                             seriesId,
                             BaseItemKind.SERIES,
                             SeasonEpisodeIds(id, indexNumber, null, null),
-                        )
-                    } else {
-                        Destination.MediaItem(this)
-                    }
-                }
-
-                BaseItemKind.TV_CHANNEL -> {
-                    Destination.Playback(
-                        itemId = id,
-                        positionMs = 0L,
-                    )
-                }
-
-                BaseItemKind.PROGRAM -> {
-                    val channelId = data.channelId
-                    if (channelId != null) {
-                        Destination.Playback(
-                            itemId = channelId,
-                            positionMs = 0L,
                         )
                     } else {
                         Destination.MediaItem(this)
