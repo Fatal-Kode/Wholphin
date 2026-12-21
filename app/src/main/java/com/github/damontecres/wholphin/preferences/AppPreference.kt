@@ -13,7 +13,6 @@ import com.github.damontecres.wholphin.ui.preferences.PreferenceScreenOption
 import com.github.damontecres.wholphin.ui.preferences.PreferenceValidation
 import com.github.damontecres.wholphin.util.CrashReports
 import com.github.damontecres.wholphin.util.DebugLogTree
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -328,34 +327,6 @@ sealed interface AppPreference<Pref, T> {
                 },
             )
 
-        val PassOutProtection =
-            AppSliderPreference<AppPreferences>(
-                title = R.string.pass_out_protection,
-                defaultValue = 2,
-                min = 0,
-                max = 3,
-                interval = 1,
-                getter = { it.playbackPreferences.passOutProtectionMs.milliseconds.inWholeHours },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackPreferences {
-                        passOutProtectionMs = value.hours.inWholeMilliseconds
-                    }
-                },
-                summarizer = { value ->
-                    if (value == null) {
-                        ""
-                    } else if (value == 0L) {
-                        WholphinApplication.instance.getString(R.string.disabled)
-                    } else {
-                        WholphinApplication.instance.resources.getQuantityString(
-                            R.plurals.hours,
-                            value.toInt(),
-                            value.toInt(),
-                        )
-                    }
-                },
-            )
-
         const val MEGA_BIT = 1024 * 1024L
         const val DEFAULT_BITRATE = 200 * MEGA_BIT
         val bitrateValues =
@@ -373,18 +344,6 @@ sealed interface AppPreference<Pref, T> {
                 *(30..100 step 10).map { it * MEGA_BIT }.toTypedArray(),
                 *(120..200 step 20).map { it * MEGA_BIT }.toTypedArray(),
             )
-        val CinemaMode =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.cinema_mode,
-                defaultValue = true,
-                getter = { it.playbackPreferences.cinemaMode },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackPreferences { cinemaMode = value }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
-            )
-
         val ThemeColors =
             AppChoicePreference<AppPreferences, AppThemeColors>(
                 title = R.string.app_theme,
@@ -522,19 +481,6 @@ sealed interface AppPreference<Pref, T> {
                 destination = Destination.Settings(PreferenceScreenOption.SKIP_SEGMENTS),
             )
 
-        val GlobalContentScale =
-            AppChoicePreference<AppPreferences, PrefContentScale>(
-                title = R.string.global_content_scale,
-                defaultValue = PrefContentScale.FIT,
-                getter = { it.playbackPreferences.globalContentScale },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackPreferences { globalContentScale = value }
-                },
-                displayValues = R.array.content_scale,
-                indexToValue = { PrefContentScale.forNumber(it) },
-                valueToIndex = { if (it != PrefContentScale.UNRECOGNIZED) it.number else 0 },
-            )
-
         val ClearImageCache =
             AppClickablePreference<AppPreferences>(
                 title = R.string.clear_image_cache,
@@ -595,37 +541,6 @@ sealed interface AppPreference<Pref, T> {
                 displayValues = R.array.show_next_up_when_options,
                 indexToValue = { ShowNextUpWhen.forNumber(it) },
                 valueToIndex = { if (it != ShowNextUpWhen.UNRECOGNIZED) it.number else 0 },
-            )
-
-        val ShowClock =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.show_clock,
-                defaultValue = true,
-                getter = { it.interfacePreferences.showClock },
-                setter = { prefs, value ->
-                    prefs.updateInterfacePreferences { showClock = value }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
-            )
-
-        val BackdropStylePref =
-            AppChoicePreference<AppPreferences, BackdropStyle>(
-                title = R.string.backdrop_display,
-                defaultValue = BackdropStyle.BACKDROP_DYNAMIC_COLOR,
-                getter = { it.interfacePreferences.backdropStyle },
-                setter = { prefs, value ->
-                    prefs.updateInterfacePreferences { backdropStyle = value }
-                },
-                displayValues = R.array.backdrop_style_options,
-                indexToValue = { BackdropStyle.forNumber(it) },
-                valueToIndex = { it.number },
-            )
-
-        val SubtitleStyle =
-            AppDestinationPreference<AppPreferences>(
-                title = R.string.subtitle_style,
-                destination = Destination.SubtitleSettings(false),
             )
 
         val TranscodeInterlacedSd =
@@ -772,14 +687,6 @@ sealed interface AppPreference<Pref, T> {
                 setter = { prefs, _ -> prefs },
             )
 
-        val QuickConnect =
-            AppClickablePreference<AppPreferences>(
-                title = R.string.quick_connect,
-                summary = R.string.quick_connect_summary,
-                getter = { },
-                setter = { prefs, _ -> prefs },
-            )
-
         val SlideshowDuration =
             AppSliderPreference<AppPreferences>(
                 title = R.string.slideshow_duration,
@@ -835,7 +742,6 @@ val basicPreferences =
             preferences =
                 listOf(
 
-                    AppPreference.SubtitleStyle,
                     AppPreference.ThemeColors,
                     AppPreference.ScreensaverSettings,
                 ),
@@ -857,7 +763,6 @@ val basicPreferences =
                     AppPreference.ShowNextUpTiming,
                     AppPreference.AutoPlayNextUp,
                     AppPreference.AutoPlayNextDelay,
-                    AppPreference.PassOutProtection,
                 ),
         ),
         PreferenceGroup(
@@ -912,8 +817,6 @@ val advancedPreferences =
                 title = R.string.ui_interface,
                 preferences =
                     listOf(
-                        AppPreference.ShowClock,
-                        AppPreference.BackdropStylePref,
 
                         // Temporarily disabled, see https://github.com/damontecres/Wholphin/pull/127#issuecomment-3478058418
 //                    AppPreference.NavDrawerSwitchOnFocus,
@@ -928,8 +831,6 @@ val advancedPreferences =
                 preferences =
                     listOf(
                         AppPreference.ControllerTimeout,
-                        AppPreference.CinemaMode,
-                        AppPreference.GlobalContentScale,
                         AppPreference.SkipSegments,
                         AppPreference.TranscodeInterlacedSd,
                         AppPreference.TranscodeMixedNtsc,
@@ -942,7 +843,6 @@ val advancedPreferences =
                 title = R.string.more,
                 preferences =
                     listOf(
-                        AppPreference.QuickConnect,
                         AppPreference.SendAppLogs,
                         AppPreference.CrashReporting,
                         AppPreference.DebugLogging,
@@ -971,7 +871,6 @@ val screensaverPreferences =
                     ScreensaverPreference.Enabled,
                     ScreensaverPreference.StartDelay,
                     ScreensaverPreference.Duration,
-                    ScreensaverPreference.ShowClock,
                     ScreensaverPreference.Animate,
                     ScreensaverPreference.ItemTypes,
                     ScreensaverPreference.Start,

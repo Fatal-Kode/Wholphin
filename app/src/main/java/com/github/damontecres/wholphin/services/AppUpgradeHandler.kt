@@ -153,7 +153,7 @@ class AppUpgradeHandler
             if (previous.isEqualOrBefore(Version.fromString("0.2.5-11-g0"))) {
                 appPreferences.updateData {
                     it.updateInterfacePreferences {
-                        showClock = AppPreference.ShowClock.defaultValue
+                        showClock = true
                     }
                 }
             }
@@ -285,7 +285,7 @@ class AppUpgradeHandler
 
             if (previous.isEqualOrBefore(Version.fromString("0.6.2-18-g0"))) {
                 appPreferences.updateData {
-                    it.updatePlaybackPreferences { cinemaMode = AppPreference.CinemaMode.defaultValue }
+                    it.updatePlaybackPreferences { cinemaMode = false }
                 }
             }
 

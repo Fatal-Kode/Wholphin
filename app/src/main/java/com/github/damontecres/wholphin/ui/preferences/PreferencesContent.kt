@@ -76,7 +76,6 @@ import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.ui.tryRequestFocus
 import com.github.damontecres.wholphin.util.DataLoadingState
 import com.github.damontecres.wholphin.util.ExceptionHandler
-import com.github.damontecres.wholphin.util.LoadingState
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.util.Locale
@@ -113,7 +112,6 @@ fun PreferencesContent(
     var cacheUsage by remember { mutableStateOf(CacheUsage(0, 0, 0)) }
     val seerrConnection by viewModel.seerrConnection.collectAsState()
     var seerrDialogMode by remember { mutableStateOf<SeerrDialogMode>(SeerrDialogMode.None) }
-    var showQuickConnectDialog by remember { mutableStateOf(false) }
     var showLocaleChoiceDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -507,22 +505,6 @@ fun PreferencesContent(
                                     )
                                 }
 
-                                AppPreference.QuickConnect -> {
-                                    ClickPreference(
-                                        title = stringResource(pref.title),
-                                        onClick = {
-                                            if (currentUser != null) {
-                                                viewModel.resetQuickConnectStatus()
-                                                showQuickConnectDialog = true
-                                            }
-                                        },
-                                        modifier = focusModifier,
-                                        summary = pref.summary(context, null),
-                                        onLongClick = {},
-                                        interactionSource = interactionSource,
-                                    )
-                                }
-
                                 ScreensaverPreference.Start -> {
                                     ClickPreference(
                                         title = stringResource(pref.title),
@@ -618,36 +600,6 @@ fun PreferencesContent(
         seerrVm = seerrVm,
     )
 
-    if (showQuickConnectDialog) {
-        val quickConnectStatus by viewModel.quickConnectStatus.collectAsState(LoadingState.Pending)
-        val successMessage = stringResource(R.string.quick_connect_success)
-
-        LaunchedEffect(quickConnectStatus) {
-            when (val status = quickConnectStatus) {
-                LoadingState.Success -> {
-                    Toast.makeText(context, successMessage, Toast.LENGTH_SHORT).show()
-                    showQuickConnectDialog = false
-                }
-
-                is LoadingState.Error -> {
-                    val errorMessage = status.message ?: "Authorization failed"
-                    Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
-                }
-
-                else -> {}
-            }
-        }
-
-        QuickConnectDialog(
-            onSubmit = { code ->
-                viewModel.authorizeQuickConnect(code)
-            },
-            onDismissRequest = {
-                viewModel.resetQuickConnectStatus()
-                showQuickConnectDialog = false
-            },
-        )
-    }
     if (showVersionDialog) {
         LaunchedEffect(Unit) {
             viewModel.fetchReleaseNotes()

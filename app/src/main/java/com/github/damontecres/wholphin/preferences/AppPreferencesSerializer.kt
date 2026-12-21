@@ -9,7 +9,6 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import java.io.InputStream
 import java.io.OutputStream
 import javax.inject.Inject
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 class AppPreferencesSerializer
@@ -45,11 +44,8 @@ class AppPreferencesSerializer
                                 skipCommercials = AppPreference.SkipCommercials.defaultValue
                                 skipPreviews = AppPreference.SkipPreviews.defaultValue
                                 skipRecaps = AppPreference.SkipRecaps.defaultValue
-                                passOutProtectionMs =
-                                    AppPreference.PassOutProtection.defaultValue.hours.inWholeMilliseconds
                                 showNextUpWhen = AppPreference.ShowNextUpTiming.defaultValue
                                 playerBackend = AppPreference.PlayerBackendPref.defaultValue
-                                cinemaMode = AppPreference.CinemaMode.defaultValue
                             }.build()
                     homePagePreferences =
                         HomePagePreferences
@@ -67,8 +63,6 @@ class AppPreferencesSerializer
                                 appThemeColors = AppPreference.ThemeColors.defaultValue
                                 navDrawerSwitchOnFocus =
                                     AppPreference.NavDrawerSwitchOnFocus.defaultValue
-                                showClock = AppPreference.ShowClock.defaultValue
-                                backdropStyle = AppPreference.BackdropStylePref.defaultValue
                                 clearDisplayToggles()
                                 addAllDisplayToggles(AppPreference.DisplayTogglesPref.defaultValue)
 
@@ -113,7 +107,6 @@ class AppPreferencesSerializer
                                             startDelay = ScreensaverPreference.DEFAULT_START_DELAY
                                             duration = ScreensaverPreference.DEFAULT_DURATION
                                             animate = ScreensaverPreference.Animate.defaultValue
-                                            showClock = ScreensaverPreference.ShowClock.defaultValue
                                             clearItemTypes()
                                             addItemTypes(BaseItemKind.MOVIE.serialName)
                                             addItemTypes(BaseItemKind.SERIES.serialName)
@@ -195,6 +188,9 @@ internal fun AppPreferences.withFixedOptions(): AppPreferences {
             oneClickPause = true
             maxBitrate = AppPreference.DEFAULT_BITRATE
             refreshRateSwitching = true
+            passOutProtectionMs = 0L
+            cinemaMode = false
+            globalContentScale = PrefContentScale.FIT
             overrides = overrides.toBuilder().apply {
                 maxResolution = MaxResolution.NO_LIMIT.value
                 downmixStereo = false
@@ -212,12 +208,17 @@ internal fun AppPreferences.withFixedOptions(): AppPreferences {
         interfacePreferences = interfacePreferences.toBuilder().apply {
             rememberSelectedTab = true
             showLogos = true
+            showClock = true
+            backdropStyle = BackdropStyle.BACKDROP_DYNAMIC_COLOR
+            subtitlesPreferences = SubtitlePreferences.newBuilder().apply { resetSubtitles() }.build()
+            hdrSubtitlesPreferences = subtitlesPreferences
             enableMediaManagement = false
             if (!hasCardInterfacePreferences()) {
                 cardInterfacePreferences = defaultCardPreferences()
             }
             screensaverPreference = screensaverPreference.toBuilder()
                 .setMaxAgeFilter(ScreensaverPreference.DEFAULT_MAX_AGE)
+                .setShowClock(true)
                 .build()
         }.build()
         // Retain active choices without activating settings saved behind the old master switch.

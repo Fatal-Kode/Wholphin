@@ -87,18 +87,6 @@ object ScreensaverPreference {
             },
         )
 
-    val ShowClock =
-        AppSwitchPreference<AppPreferences>(
-            title = R.string.show_clock,
-            defaultValue = AppPreference.ShowClock.defaultValue,
-            getter = { it.interfacePreferences.screensaverPreference.showClock },
-            setter = { prefs, value ->
-                prefs.updateScreensaverPreferences { showClock = value }
-            },
-            summaryOn = R.string.yes,
-            summaryOff = R.string.no,
-        )
-
     val Animate =
         AppSwitchPreference<AppPreferences>(
             title = R.string.animate,
@@ -136,7 +124,7 @@ object ScreensaverPreference {
     val DimToggle =
         AppSwitchPreference<AppPreferences>(
             title = R.string.dim_after_delay,
-            defaultValue = AppPreference.ShowClock.defaultValue,
+            defaultValue = true,
             getter = { it.interfacePreferences.screensaverPreference.dimEnabled },
             setter = { prefs, value ->
                 prefs.updateScreensaverPreferences { dimEnabled = value }
