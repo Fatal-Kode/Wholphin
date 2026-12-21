@@ -48,8 +48,6 @@ import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.AppPreferences
 import com.github.damontecres.wholphin.preferences.ExoPlayerPreferences
-import com.github.damontecres.wholphin.preferences.ExperimentalPreference
-import com.github.damontecres.wholphin.preferences.HdrFormatPreferences
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.ScreensaverPreference
 import com.github.damontecres.wholphin.preferences.SkipSegmentPreferences
@@ -157,7 +155,6 @@ fun PreferencesContent(
             PreferenceScreenOption.EXO_PLAYER -> ExoPlayerPreferences
             PreferenceScreenOption.SCREENSAVER -> screensaverPreferences
             PreferenceScreenOption.SKIP_SEGMENTS -> SkipSegmentPreferences
-            PreferenceScreenOption.HDR_FORMATS -> HdrFormatPreferences
         }
     val screenTitle =
         when (preferenceScreenOption) {
@@ -168,7 +165,6 @@ fun PreferencesContent(
             PreferenceScreenOption.EXO_PLAYER -> R.string.exoplayer_options
             PreferenceScreenOption.SCREENSAVER -> R.string.screensaver_settings
             PreferenceScreenOption.SKIP_SEGMENTS -> R.string.skip_behavior
-            PreferenceScreenOption.HDR_FORMATS -> R.string.hdr_formats
         }
 
     var visible by remember { mutableStateOf(false) }
@@ -566,14 +562,6 @@ fun PreferencesContent(
                                     ComposablePreference(
                                         preference = pref,
                                         value = value,
-                                        disabledSummary =
-                                            if (pref.title == ExperimentalPreference.ConvertDolbyVisionProfile7.title &&
-                                                preferences.experimentalPreferences.playDolbyVisionProfile7AsHdr10
-                                            ) {
-                                                stringResource(R.string.convert_dovi_profile_7_disabled_by_hdr10)
-                                            } else {
-                                                null
-                                            },
                                         onNavigate = viewModel.navigationManager::navigateTo,
                                         onValueChange = { newValue ->
                                             val validation = pref.validate(preferences, newValue)
@@ -713,7 +701,6 @@ fun PreferencesPage(
             PreferenceScreenOption.SCREENSAVER,
             PreferenceScreenOption.SKIP_SEGMENTS,
             PreferenceScreenOption.EXPERIMENTAL,
-            PreferenceScreenOption.HDR_FORMATS,
             -> {
                 PreferencesContent(
                     initialPreferences,

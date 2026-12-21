@@ -16,50 +16,6 @@ object ExperimentalPreference {
             summaryOff = R.string.disabled,
         )
 
-    val PreferDolbyVisionOverHdr10Plus =
-        AppSwitchPreference<AppPreferences>(
-            title = R.string.prefer_dovi_over_hdr10_plus,
-            defaultValue = false,
-            getter = { it.experimentalPreferences.preferDolbyVisionOverHdr10Plus },
-            setter = { prefs, value ->
-                prefs.updateExperimentalPreferences { preferDolbyVisionOverHdr10Plus = value }
-            },
-            summary = R.string.prefer_dovi_over_hdr10_plus_summary,
-        )
-
-    val ConvertDolbyVisionProfile7 =
-        AppSwitchPreference<AppPreferences>(
-            title = R.string.convert_dovi_profile_7,
-            defaultValue = false,
-            getter = { it.experimentalPreferences.convertDolbyVisionProfile7 },
-            setter = { prefs, value ->
-                prefs.updateExperimentalPreferences { convertDolbyVisionProfile7 = value }
-            },
-            summary = R.string.convert_dovi_profile_7_summary,
-        )
-
-    val PlayDolbyVisionProfile7AsHdr10 =
-        AppSwitchPreference<AppPreferences>(
-            title = R.string.play_dovi_profile_7_as_hdr10,
-            defaultValue = false,
-            getter = { it.experimentalPreferences.playDolbyVisionProfile7AsHdr10 },
-            setter = { prefs, value ->
-                prefs.updateExperimentalPreferences { playDolbyVisionProfile7AsHdr10 = value }
-            },
-            summary = R.string.play_dovi_profile_7_as_hdr10_summary,
-        )
-
-    val DirectPlayInvalidDolbyVision =
-        AppSwitchPreference<AppPreferences>(
-            title = R.string.direct_play_invalid_dovi,
-            defaultValue = false,
-            getter = { it.experimentalPreferences.directPlayInvalidDolbyVision },
-            setter = { prefs, value ->
-                prefs.updateExperimentalPreferences { directPlayInvalidDolbyVision = value }
-            },
-            summary = R.string.direct_play_invalid_dovi_summary,
-        )
-
     val PreferAc3ForSurround =
         AppSwitchPreference<AppPreferences>(
             title = R.string.prefer_ac3_for_surround,

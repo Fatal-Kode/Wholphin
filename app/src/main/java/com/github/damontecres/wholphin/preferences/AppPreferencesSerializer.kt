@@ -170,14 +170,6 @@ class AppPreferencesSerializer
                                 videoTunnelingEnabled = false
                                 preferAc3Surround = ExperimentalPreference.PreferAc3ForSurround.defaultValue
                                 disableAudioOffload = ExperimentalPreference.DisableAudioOffload.defaultValue
-                                preferDolbyVisionOverHdr10Plus =
-                                    ExperimentalPreference.PreferDolbyVisionOverHdr10Plus.defaultValue
-                                convertDolbyVisionProfile7 =
-                                    ExperimentalPreference.ConvertDolbyVisionProfile7.defaultValue
-                                playDolbyVisionProfile7AsHdr10 =
-                                    ExperimentalPreference.PlayDolbyVisionProfile7AsHdr10.defaultValue
-                                directPlayInvalidDolbyVision =
-                                    ExperimentalPreference.DirectPlayInvalidDolbyVision.defaultValue
                             }.build()
                 }.build().withFixedOptions()
 
@@ -213,11 +205,20 @@ private fun defaultCardPreferences(): CardInterfacePreferences {
         .build()
 }
 
-private fun AppPreferences.withFixedOptions(): AppPreferences {
+internal fun AppPreferences.withFixedOptions(): AppPreferences {
     val oldExperimentalPreferences = experimentalPreferences
     return update {
         autoCheckForUpdates = true
-        playbackPreferences = playbackPreferences.toBuilder().setOneClickPause(true).build()
+        playbackPreferences = playbackPreferences.toBuilder().apply {
+            oneClickPause = true
+            overrides = overrides.toBuilder().apply {
+                hdr10Override = HdrOverrideMode.HDR_OVERRIDE_ENABLE
+                hdr10PlusOverride = HdrOverrideMode.HDR_OVERRIDE_ENABLE
+                doviProfile5Override = HdrOverrideMode.HDR_OVERRIDE_ENABLE
+                doviProfile7Override = HdrOverrideMode.HDR_OVERRIDE_ENABLE
+                doviProfile8Override = HdrOverrideMode.HDR_OVERRIDE_ENABLE
+            }.build()
+        }.build()
         interfacePreferences = interfacePreferences.toBuilder().apply {
             rememberSelectedTab = true
             showLogos = true
@@ -230,11 +231,18 @@ private fun AppPreferences.withFixedOptions(): AppPreferences {
                 .build()
         }.build()
         // Retain active choices without activating settings saved behind the old master switch.
-        experimentalPreferences = if (oldExperimentalPreferences.enabled) {
-            oldExperimentalPreferences
-        } else {
-            ExperimentalPreferences.newBuilder().setEnabled(true).build()
-        }
+        experimentalPreferences = (
+            if (oldExperimentalPreferences.enabled) {
+                oldExperimentalPreferences.toBuilder()
+            } else {
+                ExperimentalPreferences.newBuilder().setEnabled(true)
+            }
+        ).apply {
+            preferDolbyVisionOverHdr10Plus = false
+            convertDolbyVisionProfile7 = false
+            playDolbyVisionProfile7AsHdr10 = false
+            directPlayInvalidDolbyVision = false
+        }.build()
     }
 }
 

@@ -5,6 +5,8 @@ import com.github.damontecres.wholphin.preferences.HdrOverrideMode
 import com.github.damontecres.wholphin.preferences.PlaybackOverrides
 import com.github.damontecres.wholphin.preferences.getHdrRangeTypesFor
 import com.github.damontecres.wholphin.preferences.updatePlaybackOverrides
+import com.github.damontecres.wholphin.preferences.updateExperimentalPreferences
+import com.github.damontecres.wholphin.preferences.withFixedOptions
 import com.github.damontecres.wholphin.util.profile.WholphinVideoRangeType
 import org.junit.Assert
 import org.junit.Test
@@ -81,5 +83,37 @@ class TestHdrFormat {
             setOf(WholphinVideoRangeType.DOVI.serialName),
             prefs.getHdrRangeTypesFor(HdrOverrideMode.HDR_OVERRIDE_DISABLE, jellyfinTenEleven = true),
         )
+    }
+
+    @Test
+    fun `Fixed HDR preferences override saved settings`() {
+        val prefs = appPreferences {
+            hdr10Override = HdrOverrideMode.HDR_OVERRIDE_DISABLE
+            hdr10PlusOverride = HdrOverrideMode.HDR_OVERRIDE_AUTO
+            doviProfile5Override = HdrOverrideMode.HDR_OVERRIDE_DISABLE
+            doviProfile7Override = HdrOverrideMode.HDR_OVERRIDE_AUTO
+            doviProfile8Override = HdrOverrideMode.HDR_OVERRIDE_DISABLE
+        }.updateExperimentalPreferences {
+            enabled = true
+            preferDolbyVisionOverHdr10Plus = true
+            convertDolbyVisionProfile7 = true
+            playDolbyVisionProfile7AsHdr10 = true
+            directPlayInvalidDolbyVision = true
+            videoTunnelingEnabled = true
+        }.withFixedOptions()
+
+        val overrides = prefs.playbackPreferences.overrides
+        Assert.assertEquals(HdrOverrideMode.HDR_OVERRIDE_ENABLE, overrides.hdr10Override)
+        Assert.assertEquals(HdrOverrideMode.HDR_OVERRIDE_ENABLE, overrides.hdr10PlusOverride)
+        Assert.assertEquals(HdrOverrideMode.HDR_OVERRIDE_ENABLE, overrides.doviProfile5Override)
+        Assert.assertEquals(HdrOverrideMode.HDR_OVERRIDE_ENABLE, overrides.doviProfile7Override)
+        Assert.assertEquals(HdrOverrideMode.HDR_OVERRIDE_ENABLE, overrides.doviProfile8Override)
+
+        val experimental = prefs.experimentalPreferences
+        Assert.assertFalse(experimental.preferDolbyVisionOverHdr10Plus)
+        Assert.assertFalse(experimental.convertDolbyVisionProfile7)
+        Assert.assertFalse(experimental.playDolbyVisionProfile7AsHdr10)
+        Assert.assertFalse(experimental.directPlayInvalidDolbyVision)
+        Assert.assertTrue(experimental.videoTunnelingEnabled)
     }
 }
