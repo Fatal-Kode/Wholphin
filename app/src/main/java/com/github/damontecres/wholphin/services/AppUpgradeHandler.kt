@@ -18,7 +18,7 @@ import com.github.damontecres.wholphin.data.model.RememberedTab
 import com.github.damontecres.wholphin.data.model.SeriesTrackChoice
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.AppPreferences
-import com.github.damontecres.wholphin.preferences.ExperimentalPreference
+import com.github.damontecres.wholphin.preferences.AssPlaybackMode
 import com.github.damontecres.wholphin.preferences.HdrOverrideMode
 import com.github.damontecres.wholphin.preferences.ScreensaverPreference
 import com.github.damontecres.wholphin.preferences.update
@@ -136,10 +136,10 @@ class AppUpgradeHandler
             if (previous.isEqualOrBefore(Version.fromString("0.1.0-2-g0"))) {
                 appPreferences.updateData {
                     it.updatePlaybackOverrides {
-                        ac3Supported = AppPreference.Ac3Supported.defaultValue
-                        downmixStereo = AppPreference.DownMixStereo.defaultValue
+                        ac3Supported = true
+                        downmixStereo = false
 //                        directPlayAss = AppPreference.DirectPlayAss.defaultValue
-                        directPlayPgs = AppPreference.DirectPlayPgs.defaultValue
+                        directPlayPgs = true
                     }
                 }
             }
@@ -278,7 +278,7 @@ class AppUpgradeHandler
             if (previous.isEqualOrBefore(Version.fromString("0.6.2-1-g0"))) {
                 appPreferences.updateData {
                     it.updatePlaybackOverrides {
-                        assPlaybackMode = AppPreference.AssSubtitleMode.defaultValue
+                        assPlaybackMode = AssPlaybackMode.ASS_LIBASS
                     }
                 }
             }
@@ -375,8 +375,7 @@ class AppUpgradeHandler
                 appPreferences.updateData {
                     if (!it.experimentalPreferences.enabled) {
                         it.updateExperimentalPreferences {
-                            preferAc3Surround =
-                                ExperimentalPreference.PreferAc3ForSurround.defaultValue
+                            preferAc3Surround = false
                         }
                     } else {
                         it
