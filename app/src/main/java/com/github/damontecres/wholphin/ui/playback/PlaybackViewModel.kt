@@ -1139,26 +1139,6 @@ class PlaybackViewModel
                 }
             }
 
-        fun changeMaxBitrate(newMaxBitrate: Long) {
-            viewModelScope.launchIO {
-                val currentPlayback = state.value.currentPlayback
-                if (currentPlayback != null) {
-                    Timber.d("Changing bitrate to %s", newMaxBitrate)
-                    changeStreams(
-                        item = currentItem.item,
-                        sourceId = currentPlayback.mediaSourceInfo.id,
-                        audioIndex = currentPlayback.audioIndex,
-                        subtitleIndex = currentPlayback.subtitleIndex,
-                        positionMs = onMain { player.currentPosition },
-                        enableDirectPlay = true,
-                        maxBitrate = newMaxBitrate,
-                    )
-                } else {
-                    Timber.w("Trying to change bitrate, but currentPlayback is null")
-                }
-            }
-        }
-
         internal suspend fun saveTrackSelection(
             trackIndex: Int,
             type: MediaStreamType,

@@ -47,7 +47,6 @@ import coil3.imageLoader
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.preferences.AppPreference
 import com.github.damontecres.wholphin.preferences.AppPreferences
-import com.github.damontecres.wholphin.preferences.ExoPlayerPreferences
 import com.github.damontecres.wholphin.preferences.PlayerBackend
 import com.github.damontecres.wholphin.preferences.ScreensaverPreference
 import com.github.damontecres.wholphin.preferences.SkipSegmentPreferences
@@ -152,7 +151,6 @@ fun PreferencesContent(
             PreferenceScreenOption.ADVANCED,
             PreferenceScreenOption.EXPERIMENTAL,
             -> advancedPreferences
-            PreferenceScreenOption.EXO_PLAYER -> ExoPlayerPreferences
             PreferenceScreenOption.SCREENSAVER -> screensaverPreferences
             PreferenceScreenOption.SKIP_SEGMENTS -> SkipSegmentPreferences
         }
@@ -162,7 +160,6 @@ fun PreferencesContent(
             PreferenceScreenOption.ADVANCED,
             PreferenceScreenOption.EXPERIMENTAL,
             -> R.string.advanced_settings
-            PreferenceScreenOption.EXO_PLAYER -> R.string.exoplayer_options
             PreferenceScreenOption.SCREENSAVER -> R.string.screensaver_settings
             PreferenceScreenOption.SKIP_SEGMENTS -> R.string.skip_behavior
         }
@@ -697,7 +694,6 @@ fun PreferencesPage(
         when (preferenceScreenOption) {
             PreferenceScreenOption.BASIC,
             PreferenceScreenOption.ADVANCED,
-            PreferenceScreenOption.EXO_PLAYER,
             PreferenceScreenOption.SCREENSAVER,
             PreferenceScreenOption.SKIP_SEGMENTS,
             PreferenceScreenOption.EXPERIMENTAL,

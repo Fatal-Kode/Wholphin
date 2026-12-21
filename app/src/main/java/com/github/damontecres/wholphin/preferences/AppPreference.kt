@@ -7,7 +7,6 @@ import androidx.core.content.edit
 import com.github.damontecres.wholphin.R
 import com.github.damontecres.wholphin.WholphinApplication
 import com.github.damontecres.wholphin.services.UpdateChecker
-import com.github.damontecres.wholphin.ui.formatMaxBitrate
 import com.github.damontecres.wholphin.ui.nav.Destination
 import com.github.damontecres.wholphin.ui.preferences.PreferenceGroup
 import com.github.damontecres.wholphin.ui.preferences.PreferenceScreenOption
@@ -358,7 +357,7 @@ sealed interface AppPreference<Pref, T> {
             )
 
         const val MEGA_BIT = 1024 * 1024L
-        const val DEFAULT_BITRATE = 100 * MEGA_BIT
+        const val DEFAULT_BITRATE = 200 * MEGA_BIT
         val bitrateValues =
             listOf(
                 500 * 1024L,
@@ -374,98 +373,6 @@ sealed interface AppPreference<Pref, T> {
                 *(30..100 step 10).map { it * MEGA_BIT }.toTypedArray(),
                 *(120..200 step 20).map { it * MEGA_BIT }.toTypedArray(),
             )
-        val MaxBitrate =
-            AppSliderPreference<AppPreferences>(
-                title = R.string.max_bitrate,
-                defaultValue = bitrateValues.indexOf(DEFAULT_BITRATE).toLong(),
-                min = 0,
-                max = bitrateValues.size - 1L,
-                interval = 1,
-                getter = {
-                    bitrateValues.indexOf(it.playbackPreferences.maxBitrate).toLong()
-                },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackPreferences {
-                        maxBitrate = bitrateValues[value.toInt()]
-                    }
-                },
-                summarizer = { value ->
-                    if (value != null) {
-                        val v = bitrateValues.getOrNull(value.toInt()) ?: DEFAULT_BITRATE
-                        formatMaxBitrate(v)
-                    } else {
-                        null
-                    }
-                },
-            )
-
-        val MaxResolutionPref =
-            AppChoicePreference<AppPreferences, MaxResolution>(
-                title = R.string.max_resolution,
-                defaultValue = MaxResolution.NO_LIMIT,
-                getter = { MaxResolution.fromValue(it.playbackPreferences.overrides.maxResolution) },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackOverrides { maxResolution = value.value }
-                },
-                displayValues = R.array.max_resolution_options,
-                indexToValue = { MaxResolution.entries.getOrNull(it) ?: MaxResolution.NO_LIMIT },
-                valueToIndex = { it.ordinal },
-            )
-
-        val Ac3Supported =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.ac3_supported,
-                defaultValue = true,
-                getter = { it.playbackPreferences.overrides.ac3Supported },
-                setter = { prefs, value ->
-                    if (!value) prefs.updateExperimentalPreferences { preferAc3Surround = false }
-                    prefs.updatePlaybackOverrides {
-                        ac3Supported = value
-                    }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
-            )
-
-        val DownMixStereo =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.downmix_stereo,
-                defaultValue = false,
-                getter = { it.playbackPreferences.overrides.downmixStereo },
-                setter = { prefs, value ->
-                    if (value) prefs.updateExperimentalPreferences { preferAc3Surround = false }
-                    prefs.updatePlaybackOverrides {
-                        downmixStereo = value
-                    }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
-            )
-        val AssSubtitleMode =
-            AppChoicePreference<AppPreferences, AssPlaybackMode>(
-                title = R.string.ass_subtitle_playback,
-                defaultValue = AssPlaybackMode.ASS_LIBASS,
-                getter = { it.playbackPreferences.overrides.assPlaybackMode },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackOverrides { assPlaybackMode = value }
-                },
-                displayValues = R.array.ass_subtitle_modes,
-                subtitles = R.array.ass_subtitle_modes_summary,
-                indexToValue = { AssPlaybackMode.forNumber(it) },
-                valueToIndex = { if (it != AssPlaybackMode.UNRECOGNIZED) it.number else AssPlaybackMode.ASS_LIBASS.number },
-            )
-        val DirectPlayPgs =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.direct_play_pgs,
-                defaultValue = true,
-                getter = { it.playbackPreferences.overrides.directPlayPgs },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackOverrides { directPlayPgs = value }
-                },
-                summaryOn = R.string.enabled,
-                summaryOff = R.string.disabled,
-            )
-
         val CinemaMode =
             AppSwitchPreference<AppPreferences>(
                 title = R.string.cinema_mode,
@@ -628,19 +535,6 @@ sealed interface AppPreference<Pref, T> {
                 valueToIndex = { if (it != PrefContentScale.UNRECOGNIZED) it.number else 0 },
             )
 
-        val FfmpegPreference =
-            AppChoicePreference<AppPreferences, MediaExtensionStatus>(
-                title = R.string.ffmpeg_extension_pref,
-                defaultValue = MediaExtensionStatus.MES_FALLBACK,
-                getter = { it.playbackPreferences.overrides.mediaExtensionsEnabled },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackOverrides { mediaExtensionsEnabled = value }
-                },
-                displayValues = R.array.ffmpeg_extension_options,
-                indexToValue = { MediaExtensionStatus.forNumber(it) },
-                valueToIndex = { if (it != MediaExtensionStatus.UNRECOGNIZED) it.number else 0 },
-            )
-
         val ClearImageCache =
             AppClickablePreference<AppPreferences>(
                 title = R.string.clear_image_cache,
@@ -758,20 +652,6 @@ sealed interface AppPreference<Pref, T> {
                 summaryOff = R.string.disabled,
             )
 
-        val RefreshRateSwitching =
-            AppSwitchPreference<AppPreferences>(
-                title = R.string.refresh_rate_switching,
-                defaultValue = false,
-                getter = { it.playbackPreferences.refreshRateSwitching },
-                setter = { prefs, value ->
-                    prefs.updatePlaybackPreferences {
-                        refreshRateSwitching = value
-                    }
-                },
-                summaryOn = R.string.automatic,
-                summaryOff = R.string.disabled,
-            )
-
         val PlayerBackendPref =
             AppChoicePreference<AppPreferences, PlayerBackend>(
                 title = R.string.player_backend,
@@ -784,12 +664,6 @@ sealed interface AppPreference<Pref, T> {
                 subtitles = R.array.player_backend_options_subtitles,
                 indexToValue = { PlayerBackend.forNumber(it) ?: PlayerBackend.EXO_PLAYER },
                 valueToIndex = { if (it != PlayerBackend.UNRECOGNIZED) it.number else PlayerBackend.EXO_PLAYER.number },
-            )
-
-        val ExoPlayerSettings =
-            AppDestinationPreference<AppPreferences>(
-                title = R.string.exoplayer_options,
-                destination = Destination.Settings(PreferenceScreenOption.EXO_PLAYER),
             )
 
         val DimHdrOsd =
@@ -1016,26 +890,6 @@ val basicPreferences =
         ),
     )
 
-private val ExoPlayerSettings =
-    listOf(
-        AppPreference.FfmpegPreference,
-        AppPreference.DownMixStereo,
-        AppPreference.Ac3Supported,
-        ExperimentalPreference.PreferAc3ForSurround,
-        ExperimentalPreference.DisableAudioOffload,
-        ExperimentalPreference.VideoTunneling,
-        AppPreference.AssSubtitleMode,
-        AppPreference.DirectPlayPgs,
-    )
-
-val ExoPlayerPreferences =
-    listOf(
-        PreferenceGroup(
-            title = R.string.exoplayer_options,
-            preferences = ExoPlayerSettings,
-        ),
-    )
-
 val SkipSegmentPreferences =
     listOf(
         PreferenceGroup(
@@ -1077,19 +931,10 @@ val advancedPreferences =
                         AppPreference.CinemaMode,
                         AppPreference.GlobalContentScale,
                         AppPreference.SkipSegments,
-                        AppPreference.MaxResolutionPref,
-                        AppPreference.MaxBitrate,
                         AppPreference.TranscodeInterlacedSd,
                         AppPreference.TranscodeMixedNtsc,
-                        AppPreference.RefreshRateSwitching,
                         AppPreference.PlaybackDebugInfo,
                     ),
-            ),
-        )
-        add(
-            PreferenceGroup(
-                title = R.string.exoplayer,
-                preferences = ExoPlayerSettings,
             ),
         )
         add(

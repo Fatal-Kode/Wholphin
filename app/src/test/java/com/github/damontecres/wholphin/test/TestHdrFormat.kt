@@ -114,6 +114,6 @@ class TestHdrFormat {
         Assert.assertFalse(experimental.convertDolbyVisionProfile7)
         Assert.assertFalse(experimental.playDolbyVisionProfile7AsHdr10)
         Assert.assertFalse(experimental.directPlayInvalidDolbyVision)
-        Assert.assertTrue(experimental.videoTunnelingEnabled)
+        Assert.assertFalse(experimental.videoTunnelingEnabled)
     }
 }

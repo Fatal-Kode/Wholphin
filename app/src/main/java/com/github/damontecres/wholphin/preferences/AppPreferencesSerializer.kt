@@ -49,23 +49,7 @@ class AppPreferencesSerializer
                                     AppPreference.PassOutProtection.defaultValue.hours.inWholeMilliseconds
                                 showNextUpWhen = AppPreference.ShowNextUpTiming.defaultValue
                                 playerBackend = AppPreference.PlayerBackendPref.defaultValue
-                                refreshRateSwitching =
-                                    AppPreference.RefreshRateSwitching.defaultValue
                                 cinemaMode = AppPreference.CinemaMode.defaultValue
-
-                                overrides =
-                                    PlaybackOverrides
-                                        .newBuilder()
-                                        .apply {
-                                            ac3Supported = AppPreference.Ac3Supported.defaultValue
-                                            downmixStereo = AppPreference.DownMixStereo.defaultValue
-//                                            directPlayAss = AppPreference.DirectPlayAss.defaultValue
-                                            directPlayPgs = AppPreference.DirectPlayPgs.defaultValue
-                                            mediaExtensionsEnabled =
-                                                AppPreference.FfmpegPreference.defaultValue
-                                            assPlaybackMode =
-                                                AppPreference.AssSubtitleMode.defaultValue
-                                        }.build()
                             }.build()
                     homePagePreferences =
                         HomePagePreferences
@@ -168,8 +152,6 @@ class AppPreferencesSerializer
                             .apply {
                                 enabled = false
                                 videoTunnelingEnabled = false
-                                preferAc3Surround = ExperimentalPreference.PreferAc3ForSurround.defaultValue
-                                disableAudioOffload = ExperimentalPreference.DisableAudioOffload.defaultValue
                             }.build()
                 }.build().withFixedOptions()
 
@@ -211,7 +193,15 @@ internal fun AppPreferences.withFixedOptions(): AppPreferences {
         autoCheckForUpdates = true
         playbackPreferences = playbackPreferences.toBuilder().apply {
             oneClickPause = true
+            maxBitrate = AppPreference.DEFAULT_BITRATE
+            refreshRateSwitching = true
             overrides = overrides.toBuilder().apply {
+                maxResolution = MaxResolution.NO_LIMIT.value
+                downmixStereo = false
+                ac3Supported = true
+                mediaExtensionsEnabled = MediaExtensionStatus.MES_FALLBACK
+                directPlayPgs = true
+                assPlaybackMode = AssPlaybackMode.ASS_LIBASS
                 hdr10Override = HdrOverrideMode.HDR_OVERRIDE_ENABLE
                 hdr10PlusOverride = HdrOverrideMode.HDR_OVERRIDE_ENABLE
                 doviProfile5Override = HdrOverrideMode.HDR_OVERRIDE_ENABLE
@@ -238,6 +228,9 @@ internal fun AppPreferences.withFixedOptions(): AppPreferences {
                 ExperimentalPreferences.newBuilder().setEnabled(true)
             }
         ).apply {
+            videoTunnelingEnabled = false
+            preferAc3Surround = false
+            disableAudioOffload = false
             preferDolbyVisionOverHdr10Plus = false
             convertDolbyVisionProfile7 = false
             playDolbyVisionProfile7AsHdr10 = false

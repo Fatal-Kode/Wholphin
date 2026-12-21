@@ -40,7 +40,6 @@ sealed interface PreferenceValidation {
 enum class PreferenceScreenOption {
     BASIC,
     ADVANCED,
-    EXO_PLAYER,
     SCREENSAVER,
     SKIP_SEGMENTS,
     EXPERIMENTAL,
