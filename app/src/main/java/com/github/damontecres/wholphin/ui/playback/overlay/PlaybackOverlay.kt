@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -80,7 +79,6 @@ import com.github.damontecres.wholphin.ui.playback.AnalyticsState
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.CurrentPlayback
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
-import com.github.damontecres.wholphin.util.DolbyVisionProfile7Conversion
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.MediaSegmentDto
 import org.jellyfin.sdk.model.api.MediaStreamType
@@ -121,12 +119,7 @@ fun PlaybackOverlay(
     onClickPlaylist: (BaseItem) -> Unit = {},
     seekBarInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
-    val context = LocalContext.current
-    val enabledHdrTypes = DolbyVisionProfile7Conversion.enabledHdrTypes(context)
-    val dimControls =
-        dimHdrOsd &&
-            enabledHdrTypes?.isNotEmpty() != false &&
-            (rememberHdrVideoTrack(player) || currentPlayback.hasOriginalDolbyVision())
+    val dimControls = dimHdrOsd && (rememberHdrVideoTrack(player) || currentPlayback.hasOriginalDolbyVision())
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
     // Will be used for preview/trick play images
     var seekProgressMs by remember(seekBarFocused) { mutableLongStateOf(player.currentPosition) }
