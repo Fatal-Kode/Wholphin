@@ -98,16 +98,29 @@ class PlayerFactory
                         val preferDolbyVision =
                             appPreferences.experimentalPreferences
                                 .get { preferDolbyVisionOverHdr10Plus } ?: false
+                        val enabledHdrTypes = DolbyVisionProfile7Conversion.enabledHdrTypes(context)
+                        val automaticDolbyVisionFallback =
+                            DolbyVisionProfile7Conversion.shouldUseAutomaticFallback(
+                                enabledHdrTypes,
+                                deviceProfileService.mediaCodecCapabilitiesTest.supportsHevc(),
+                            )
                         val playDolbyVisionProfile7AsHdr10 =
-                            DolbyVisionProfile7Conversion.isHdr10FallbackWanted(
-                                appPreferences.experimentalPreferences,
-                                deviceProfileService.mediaCodecCapabilitiesTest,
-                            )
+                            automaticDolbyVisionFallback ||
+                                DolbyVisionProfile7Conversion.isHdr10FallbackWanted(
+                                    appPreferences.experimentalPreferences,
+                                    deviceProfileService.mediaCodecCapabilitiesTest,
+                                )
+                        Timber.i(
+                            "Automatic Dolby Vision fallback=%s, enabled HDR types=%s",
+                            automaticDolbyVisionFallback,
+                            enabledHdrTypes?.contentToString(),
+                        )
                         val convertDolbyVisionProfile7 =
-                            DolbyVisionProfile7Conversion.isWanted(
-                                appPreferences.experimentalPreferences,
-                                deviceProfileService.mediaCodecCapabilitiesTest,
-                            )
+                            !playDolbyVisionProfile7AsHdr10 &&
+                                DolbyVisionProfile7Conversion.isWanted(
+                                    appPreferences.experimentalPreferences,
+                                    deviceProfileService.mediaCodecCapabilitiesTest,
+                                )
                         Timber.v(
                             "extensions=%s, assPlaybackMode=%s, convertDolbyVisionProfile7=%s",
                             extensions,
