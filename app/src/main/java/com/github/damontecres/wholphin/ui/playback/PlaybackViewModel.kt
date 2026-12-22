@@ -91,6 +91,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -107,6 +108,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
@@ -608,12 +610,93 @@ class PlaybackViewModel
                         enableDirectPlay = !forceTranscoding,
                         enableDirectStream = !forceTranscoding,
                     )
-                    player.prepare()
-                    player.play()
+                    prepareAndPlayWithShieldWarmup()
                 }
                 listenForSegments(item.id)
                 return@withContext true
             }
+
+        /**
+         * Experimental Shield workaround for intermittent incorrect HDR/DV colour output.
+         * Prime the real video surface while paused, then release and re-prepare the decoders
+         * once. Keep the same item, position, track selection and Jellyfin play session.
+         * Do not change the server playback profile or attempt a retry loop.
+         */
+        private suspend fun prepareAndPlayWithShieldWarmup() {
+            val activePlayer = player as? ExoPlayer
+            val playback = state.value.currentPlayback
+            val video = playback?.mediaSourceInfo?.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }
+            val isHdr =
+                video != null &&
+                    (video.videoRange == VideoRange.HDR ||
+                        (video.videoRangeType != VideoRangeType.SDR && video.videoRangeType != VideoRangeType.UNKNOWN))
+            val isShield =
+                Build.MANUFACTURER.equals("NVIDIA", ignoreCase = true) || Build.MODEL.contains("SHIELD", ignoreCase = true)
+            if (!isShield || !isHdr || playback?.playMethod != PlayMethod.DIRECT_PLAY || activePlayer == null) {
+                player.prepare()
+                player.play()
+                return
+            }
+
+            val mediaItem = activePlayer.currentMediaItem
+            if (mediaItem == null) {
+                activePlayer.prepare()
+                activePlayer.play()
+                return
+            }
+
+            fun stillCurrent(): Boolean =
+                !activePlayer.isReleased &&
+                    player === activePlayer &&
+                    activePlayer.currentMediaItem == mediaItem &&
+                    activePlayer.playerError == null &&
+                    state.value.currentPlayback?.playMethod == PlayMethod.DIRECT_PLAY &&
+                    state.value.currentPlayback?.playSessionId == playback?.playSessionId
+
+            val firstFrame = CompletableDeferred<Boolean>()
+            val listener =
+                object : Player.Listener {
+                    override fun onRenderedFirstFrame() {
+                        firstFrame.complete(true)
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        firstFrame.complete(false)
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_ENDED) firstFrame.complete(false)
+                    }
+                }
+            Timber.i("Shield HDR warmup: preparing paused video")
+            activePlayer.pause()
+            activePlayer.addListener(listener)
+            val rendered =
+                try {
+                    activePlayer.prepare()
+                    withTimeoutOrNull(5.seconds) { firstFrame.await() }
+                } finally {
+                    if (!activePlayer.isReleased) activePlayer.removeListener(listener)
+                }
+
+            if (!stillCurrent()) return
+            if (rendered == true && !activePlayer.playWhenReady) {
+                // Give the hardware output pipeline a moment to settle before reinitialisation.
+                delay(250)
+                if (!stillCurrent()) return
+                if (!activePlayer.playWhenReady) {
+                    Timber.i("Shield HDR warmup: restarting decoder at %s ms", activePlayer.currentPosition)
+                    // Player.stop() retains the media item, current position and selection parameters.
+                    activePlayer.stop()
+                    delay(250)
+                    if (!stillCurrent()) return
+                    activePlayer.prepare()
+                }
+            } else if (rendered == null) {
+                Timber.w("Shield HDR warmup: no first frame before timeout; continuing normally")
+            }
+            if (stillCurrent() && rendered != false) activePlayer.play()
+        }
 
         /**
          * Change which streams (ie audio or subtitle) are active
