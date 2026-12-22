@@ -63,7 +63,6 @@ import com.github.damontecres.wholphin.services.RefreshRateService
 import com.github.damontecres.wholphin.services.ScreensaverService
 import com.github.damontecres.wholphin.services.StreamChoiceService
 import com.github.damontecres.wholphin.services.UserPreferencesService
-import com.github.damontecres.wholphin.services.isReleased
 import com.github.damontecres.wholphin.ui.formatBitrate
 import com.github.damontecres.wholphin.ui.gt
 import com.github.damontecres.wholphin.ui.isNotNullOrBlank
@@ -626,6 +625,7 @@ class PlaybackViewModel
          */
         private suspend fun prepareAndPlayAfterDisplaySwitch() {
             val activePlayer = player
+            fun released(): Boolean = (activePlayer as? ExoPlayer)?.isReleased == true
             val playback = state.value.currentPlayback ?: return
             val mediaItem = activePlayer.currentMediaItem ?: return
             val stream = playback.mediaSourceInfo.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }
@@ -648,18 +648,18 @@ class PlaybackViewModel
                 if (activePlayer.playbackState == Player.STATE_READY) ready.complete(true)
                 if (switchRefreshRate && stream != null) {
                     val prepared = withTimeoutOrNull(15.seconds) { ready.await() }
-                    if (prepared == false || activePlayer.isReleased || activePlayer.currentMediaItem != mediaItem) return
+                    if (prepared == false || released() || activePlayer.currentMediaItem != mediaItem) return
                     if (prepared == null) Timber.w("Decoder preparation timed out; continuing with display switch")
                     Timber.i("Decoder prepared=%s; switching display before starting playback", prepared)
                     refreshRateService.changeRefreshRate(stream, switchRefreshRate = true)
                 }
-                if (!activePlayer.isReleased && activePlayer.currentMediaItem == mediaItem &&
+                if (!released() && activePlayer.currentMediaItem == mediaItem &&
                     activePlayer.playerError == null && player === activePlayer
                 ) {
                     activePlayer.play()
                 }
             } finally {
-                if (!activePlayer.isReleased) activePlayer.removeListener(listener)
+                if (!released()) activePlayer.removeListener(listener)
             }
         }
 
