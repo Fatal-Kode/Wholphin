@@ -91,7 +91,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.peerless2012.ass.media.parser.AssSubtitleParserFactory
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -108,7 +107,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.libraryApi
 import org.jellyfin.sdk.api.client.extensions.mediaInfoApi
@@ -601,7 +599,6 @@ class PlaybackViewModel
                     )
                 }
                 withContext(WholphinDispatchers.Main) {
-                    player.pause()
                     changeStreams(
                         item = item,
                         audioIndex = audioIndex,
@@ -610,58 +607,13 @@ class PlaybackViewModel
                         sourceId = mediaSource?.id,
                         enableDirectPlay = !forceTranscoding,
                         enableDirectStream = !forceTranscoding,
-                        deferRefreshRateSwitch = true,
                     )
-                    prepareAndPlayAfterDisplaySwitch()
+                    player.prepare()
+                    player.play()
                 }
                 listenForSegments(item.id)
                 return@withContext true
             }
-
-        /**
-         * Prepare the video decoder while paused, then switch the display mode before playback.
-         * This avoids starting a new HDR decoder during an HDMI mode transition.
-         * Called on the application (main) looper.
-         */
-        private suspend fun prepareAndPlayAfterDisplaySwitch() {
-            val activePlayer = player
-            fun released(): Boolean = (activePlayer as? ExoPlayer)?.isReleased == true
-            val playback = state.value.currentPlayback ?: return
-            val mediaItem = activePlayer.currentMediaItem ?: return
-            val stream = playback.mediaSourceInfo.mediaStreams?.firstOrNull { it.type == MediaStreamType.VIDEO }
-            val switchRefreshRate = preferences.appPreferences.playbackPreferences.refreshRateSwitching
-            val ready = CompletableDeferred<Boolean>()
-            val listener =
-                object : Player.Listener {
-                    override fun onPlaybackStateChanged(playbackState: Int) {
-                        if (playbackState == Player.STATE_READY) ready.complete(true)
-                        if (playbackState == Player.STATE_ENDED) ready.complete(false)
-                    }
-
-                    override fun onPlayerError(error: PlaybackException) {
-                        ready.complete(false)
-                    }
-                }
-            activePlayer.addListener(listener)
-            try {
-                activePlayer.prepare()
-                if (activePlayer.playbackState == Player.STATE_READY) ready.complete(true)
-                if (switchRefreshRate && stream != null) {
-                    val prepared = withTimeoutOrNull(15.seconds) { ready.await() }
-                    if (prepared == false || released() || activePlayer.currentMediaItem != mediaItem) return
-                    if (prepared == null) Timber.w("Decoder preparation timed out; continuing with display switch")
-                    Timber.i("Decoder prepared=%s; switching display before starting playback", prepared)
-                    refreshRateService.changeRefreshRate(stream, switchRefreshRate = true)
-                }
-                if (!released() && activePlayer.currentMediaItem == mediaItem &&
-                    activePlayer.playerError == null && player === activePlayer
-                ) {
-                    activePlayer.play()
-                }
-            } finally {
-                if (!released()) activePlayer.removeListener(listener)
-            }
-        }
 
         /**
          * Change which streams (ie audio or subtitle) are active
@@ -676,7 +628,6 @@ class PlaybackViewModel
             enableDirectPlay: Boolean = !this.forceTranscoding,
             enableDirectStream: Boolean = !this.forceTranscoding,
             maxBitrate: Long = this.state.value.maxBitrate,
-            deferRefreshRateSwitch: Boolean = false,
         ): Unit =
             withContext(WholphinDispatchers.IO) {
                 val itemId = item.id
@@ -930,17 +881,15 @@ class PlaybackViewModel
                             subtitleIndex = subtitleIndex ?: TrackIndex.DISABLED,
                         )
 
-                    if (!deferRefreshRateSwitch) {
-                        preferences.appPreferences.playbackPreferences.let { prefs ->
-                            source.mediaStreams
-                                ?.firstOrNull { it.type == MediaStreamType.VIDEO }
-                                ?.let { stream ->
-                                    refreshRateService.changeRefreshRate(
-                                        stream = stream,
-                                        switchRefreshRate = prefs.refreshRateSwitching,
-                                    )
-                                }
-                        }
+                    preferences.appPreferences.playbackPreferences.let { prefs ->
+                        source.mediaStreams
+                            ?.firstOrNull { it.type == MediaStreamType.VIDEO }
+                            ?.let { stream ->
+                                refreshRateService.changeRefreshRate(
+                                    stream = stream,
+                                    switchRefreshRate = prefs.refreshRateSwitching,
+                                )
+                            }
                     }
                     withContext(WholphinDispatchers.Main) {
                         // TODO, don't need to release & recreate when switching streams
