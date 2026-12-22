@@ -10,7 +10,6 @@ import com.github.damontecres.wholphin.MainActivity
 import com.github.damontecres.wholphin.ui.showToast
 import com.github.damontecres.wholphin.util.WholphinDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -77,14 +76,13 @@ class RefreshRateService
                 )
             Timber.i("Found display mode: %s, current=%s", targetMode, currentDisplayMode)
             if (targetMode != null && targetMode.modeId != currentDisplayMode.modeId) {
-                val listener = Listener(displayManager, display.displayId, targetMode.modeId)
+                val listener = Listener(display.displayId)
                 displayManager.registerDisplayListener(
                     listener,
                     Handler(Looper.myLooper() ?: Looper.getMainLooper()),
                 )
                 try {
                     MainActivity.instance.changeDisplayMode(targetMode.modeId)
-                    listener.checkMode()
                     val result =
                         withTimeoutOrNull(5.seconds) {
                             listener.deferred.await()
@@ -93,14 +91,11 @@ class RefreshRateService
                         Timber.w("Timed out waiting for display change")
                         showToast(context, "Refresh rate switch is taking a long time")
                     }
-                } catch (ex: CancellationException) {
-                    throw ex
                 } catch (ex: Exception) {
                     Timber.w(ex, "Exception waiting for refresh rate switch")
                 } finally {
                     displayManager.unregisterDisplayListener(listener)
                 }
-                Timber.i("Display mode after switch: %s, requested=%s", displayManager.getDisplay(display.displayId)?.mode, targetMode)
                 val targetRate = (targetMode.refreshRate * 1000).roundToInt()
                 val isSeamless =
                     targetRate == (currentDisplayMode.refreshRate * 1000).roundToInt() ||
@@ -130,25 +125,17 @@ class RefreshRateService
          * Listens for the display to change so we known the refresh rate or resolution is updated
          */
         private class Listener(
-            private val displayManager: DisplayManager,
             val displayId: Int,
-            private val targetModeId: Int,
         ) : DisplayManager.DisplayListener {
             val deferred = CompletableDeferred<Unit>()
-
-            fun checkMode() {
-                if (displayManager.getDisplay(displayId)?.mode?.modeId == targetModeId) {
-                    Timber.v("Confirmed display mode %s on display %s", targetModeId, displayId)
-                    deferred.complete(Unit)
-                }
-            }
 
             override fun onDisplayAdded(displayId: Int) {
             }
 
             override fun onDisplayChanged(displayId: Int) {
                 if (displayId == this.displayId) {
-                    checkMode()
+                    Timber.v("Got display change for $displayId")
+                    deferred.complete(Unit)
                 }
             }
 
