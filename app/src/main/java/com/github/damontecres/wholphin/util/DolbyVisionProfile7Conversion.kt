@@ -2,10 +2,7 @@
 
 package com.github.damontecres.wholphin.util
 
-import android.content.Context
-import android.view.Display
 import androidx.annotation.OptIn
-import androidx.core.content.ContextCompat
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -52,35 +49,13 @@ object DolbyVisionProfile7Conversion {
         mediaTest: MediaCodecCapabilitiesTest,
     ): Boolean = experimental.enabled { playDolbyVisionProfile7AsHdr10 } && mediaTest.supportsHevc()
 
-    /**
-     * Respect Android's enabled HDR formats, not just the hardware codec list.
-     * Unknown display capabilities are not treated as disabled.
-     */
-    fun enabledHdrTypes(context: Context): IntArray? =
-        ContextCompat.getDisplayOrDefault(context).hdrCapabilities?.supportedHdrTypes
-
-    fun shouldUseAutomaticFallback(
-        enabledHdrTypes: IntArray?,
-        supportsHevc: Boolean,
-    ): Boolean =
-        supportsHevc &&
-            enabledHdrTypes != null &&
-            Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION !in enabledHdrTypes
-
     /** Routes the HDR10 base layer to the HEVC decoder while retaining its initialization data. */
     fun advertiseAsHevc(format: Format): Format =
-        if ((isProfile7(format) || isProfile8(format)) && format.drmInitData == null) {
+        if (isProfile7(format) && format.drmInitData == null) {
             format.buildUpon().setSampleMimeType(MimeTypes.VIDEO_H265).setCodecs(null).build()
         } else {
             format
         }
-
-    // Profile 8 has a backward-compatible base layer (HDR10, HLG or SDR).
-    private fun isProfile8(format: Format): Boolean {
-        val codecs = format.codecs ?: return false
-        return MimeTypes.VIDEO_DOLBY_VISION == format.sampleMimeType &&
-            (codecs.startsWith("dvhe.08.") || codecs.startsWith("dvh1.08."))
-    }
 
     /** Whether [format] is a Dolby Vision profile 7 video track, in either sample entry form. */
     fun isProfile7(format: Format): Boolean {
