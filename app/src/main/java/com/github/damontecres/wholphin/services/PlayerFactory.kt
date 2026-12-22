@@ -25,8 +25,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
-import androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper
-import androidx.media3.exoplayer.video.VideoFrameReleaseControl
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
@@ -100,17 +98,14 @@ class PlayerFactory
                         val preferDolbyVision =
                             appPreferences.experimentalPreferences
                                 .get { preferDolbyVisionOverHdr10Plus } ?: false
-                        val forceGpuSdr = useShieldGpuSdr()
                         val enabledHdrTypes = DolbyVisionProfile7Conversion.enabledHdrTypes(context)
-                        Timber.i("Shield GPU SDR output enabled=%s", forceGpuSdr)
                         val automaticDolbyVisionFallback =
                             DolbyVisionProfile7Conversion.shouldUseAutomaticFallback(
                                 enabledHdrTypes,
                                 deviceProfileService.mediaCodecCapabilitiesTest.supportsHevc(),
                             )
                         val playDolbyVisionProfile7AsHdr10 =
-                            (forceGpuSdr && deviceProfileService.mediaCodecCapabilitiesTest.supportsHevc()) ||
-                                automaticDolbyVisionFallback ||
+                            automaticDolbyVisionFallback ||
                                 DolbyVisionProfile7Conversion.isHdr10FallbackWanted(
                                     appPreferences.experimentalPreferences,
                                     deviceProfileService.mediaCodecCapabilitiesTest,
@@ -154,7 +149,6 @@ class PlayerFactory
                                 context,
                                 preferDolbyVision,
                                 convertDolbyVisionProfile7,
-                                forceGpuSdr,
                             ).setEnableDecoderFallback(true)
                                 .setExtensionRendererMode(rendererMode)
 
@@ -202,7 +196,7 @@ class PlayerFactory
                             appPreferences.experimentalPreferences.get { videoTunnelingEnabled }
                         val trackSelector =
                             createTrackSelector(
-                                tunneling = if (forceGpuSdr) false else tunneling,
+                                tunneling = tunneling,
                                 disableAudioOffload = disableAudioOffload,
                             )
 
@@ -215,7 +209,6 @@ class PlayerFactory
                             .apply {
                                 assHandler?.init(this)
                                 withContext(WholphinDispatchers.Main) {
-                                    if (forceGpuSdr) setVideoEffects(emptyList())
                                     setAudioAttributes(
                                         AudioAttributes
                                             .Builder()
@@ -344,7 +337,6 @@ class WholphinRenderersFactory(
     context: Context,
     private val preferDolbyVisionOverHdr10Plus: Boolean = false,
     private val convertDolbyVisionProfile7: Boolean = false,
-    private val forceGpuSdr: Boolean = false,
 ) : DefaultRenderersFactory(context) {
     @OptIn(ExperimentalApi::class)
     override fun buildVideoRenderers(
@@ -391,31 +383,6 @@ class WholphinRenderersFactory(
                     false,
                 )
         }
-        out.add(
-            if (forceGpuSdr) {
-                ShieldSdrVideoRenderer(videoRendererBuilder)
-            } else {
-                videoRendererBuilder.build()
-            },
-        )
+        out.add(videoRendererBuilder.build())
     }
-}
-
-/** Force the experimental OpenGL playback pipeline on Shield, not other Android devices. */
-fun useShieldGpuSdr(): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-        (Build.MANUFACTURER.equals("NVIDIA", ignoreCase = true) || Build.MODEL.contains("SHIELD", ignoreCase = true))
-
-/** Keep MediaCodec hardware decoding and Media3's frame scheduling, but render to an SDR GL surface. */
-private class ShieldSdrVideoRenderer(
-    builder: MediaCodecVideoRenderer.Builder,
-) : MediaCodecVideoRenderer(builder) {
-    override fun createPlaybackVideoGraphWrapper(
-        context: Context,
-        videoFrameReleaseControl: VideoFrameReleaseControl,
-    ): PlaybackVideoGraphWrapper =
-        super.createPlaybackVideoGraphWrapper(context, videoFrameReleaseControl).apply {
-            setRequestOpenGlToneMapping(true)
-            Timber.i("Shield GPU SDR: requesting BT.709 OpenGL tone mapping")
-        }
 }

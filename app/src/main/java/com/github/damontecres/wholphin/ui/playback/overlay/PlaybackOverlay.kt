@@ -80,7 +80,6 @@ import com.github.damontecres.wholphin.ui.playback.AnalyticsState
 import com.github.damontecres.wholphin.ui.playback.ControllerViewState
 import com.github.damontecres.wholphin.ui.playback.CurrentPlayback
 import com.github.damontecres.wholphin.ui.playback.PlaybackDialogType
-import com.github.damontecres.wholphin.services.useShieldGpuSdr
 import com.github.damontecres.wholphin.util.DolbyVisionProfile7Conversion
 import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.MediaSegmentDto
@@ -126,7 +125,6 @@ fun PlaybackOverlay(
     val enabledHdrTypes = DolbyVisionProfile7Conversion.enabledHdrTypes(context)
     val dimControls =
         dimHdrOsd &&
-            !useShieldGpuSdr() &&
             enabledHdrTypes?.isNotEmpty() != false &&
             (rememberHdrVideoTrack(player) || currentPlayback.hasOriginalDolbyVision())
     val seekBarFocused by seekBarInteractionSource.collectIsFocusedAsState()
