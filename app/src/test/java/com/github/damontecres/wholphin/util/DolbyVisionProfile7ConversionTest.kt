@@ -1,5 +1,6 @@
 package com.github.damontecres.wholphin.util
 
+import android.view.Display
 import androidx.media3.common.DrmInitData
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -70,6 +71,28 @@ class DolbyVisionProfile7ConversionTest {
                 .build()
 
         assertSame(encrypted, DolbyVisionProfile7Conversion.advertiseAsProfile8(encrypted))
+    }
+
+    @Test
+    fun automaticFallbackRespectsEnabledDisplayFormats() {
+        assertTrue(DolbyVisionProfile7Conversion.shouldUseAutomaticFallback(intArrayOf(), true))
+        assertTrue(DolbyVisionProfile7Conversion.shouldUseAutomaticFallback(intArrayOf(Display.HdrCapabilities.HDR_TYPE_HDR10), true))
+        assertFalse(DolbyVisionProfile7Conversion.shouldUseAutomaticFallback(intArrayOf(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION), true))
+        assertFalse(DolbyVisionProfile7Conversion.shouldUseAutomaticFallback(null, true))
+        assertFalse(DolbyVisionProfile7Conversion.shouldUseAutomaticFallback(intArrayOf(), false))
+    }
+
+    @Test
+    fun usesHevcForCompatibleDolbyVisionButNotProfile5() {
+        for (codec in listOf("dvhe.07.06", "dvh1.07.06", "dvhe.08.06", "dvh1.08.06")) {
+            val original = dolbyVision(codec)
+            val fallback = DolbyVisionProfile7Conversion.advertiseAsHevc(original)
+            assertEquals(MimeTypes.VIDEO_H265, fallback.sampleMimeType)
+            assertEquals(original.initializationData, fallback.initializationData)
+            assertEquals(original.colorInfo, fallback.colorInfo)
+        }
+        val profile5 = dolbyVision("dvhe.05.06")
+        assertSame(profile5, DolbyVisionProfile7Conversion.advertiseAsHevc(profile5))
     }
 
     private companion object {
